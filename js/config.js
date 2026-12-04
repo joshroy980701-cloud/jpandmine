@@ -5,11 +5,11 @@ window.JPMINE_CONFIG = {
   baseUrl: 'https://sites.google.com/view/jpandmine/',
   fallbackLogo: './日麥商標.jpg',
 
-  // 首頁輪播預設說明文字（會與從官方網站抓到的 4 張輪播圖片一一對應）
+  // 首頁輪播對應文案（圖片會自動從官方網站首頁輪播區塊抓取 4 張不同海報套入）
   defaultSlides: [
     {
       tag: '聯名企劃',
-      title: '日麥共同娛樂 × 動漫角推推 合作決定',
+      title: '日麥共同娛樂×動漫角推推 合作決定',
       description: '跨界連動企劃正式啟動！鎖定最新動漫角色推薦與專屬社群活動。',
       image: './日麥商標.jpg'
     },
@@ -27,19 +27,10 @@ window.JPMINE_CONFIG = {
     },
     {
       tag: '品牌升級',
-      title: '日麥共同娛樂 商標已換新',
+      title: '商標已換新',
       description: '全新視覺識別系統上線，持續帶來更豐富的 J-POP 與動漫情報。',
       image: './日麥商標.jpg'
     }
-  ],
-
-  // 人氣王官方五大分類定義
-  kingCategories: [
-    { value: 'J-POP藝人', label: '🎤 J-POP藝人', secondEditionOnly: false },
-    { value: '動漫角色', label: '🌟 動漫角色', secondEditionOnly: false },
-    { value: '動漫情侶', label: '💕 動漫情侶', secondEditionOnly: false },
-    { value: '動漫作品', label: '🎬 動漫作品', secondEditionOnly: false },
-    { value: '每日一首', label: '🎵 每日一首（第二屆限定）', secondEditionOnly: true }
   ],
 
   // 雙 Google 日曆嵌入網址
