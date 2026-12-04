@@ -9,14 +9,13 @@
   <link rel="icon" href="./日麥商標.jpg" type="image/jpeg" />
   <link rel="shortcut icon" href="./日麥商標.jpg" type="image/jpeg" />
   <link rel="apple-touch-icon" href="./日麥商標.jpg" />
-  <link rel="manifest" href="./manifest.json?v=7" />
+  <link rel="manifest" href="./manifest.json?v=9" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/style.css?v=7" />
+  <link rel="stylesheet" href="./css/style.css?v=9" />
 </head>
 <body>
-  <!-- 固定頂部導覽列：左側使用「日麥商標.jpg」作為應用程式圖示 -->
   <header class="app-header">
     <button id="headerBackBtn" class="header-brand pill-btn" aria-label="日麥共同娛樂首頁">
       <img
@@ -31,7 +30,6 @@
     <span id="headerStatusBadge" class="header-badge">首頁</span>
   </header>
 
-  <!-- 主內容視圖區 -->
   <main class="app-main">
     <!-- ==================== 頁面 1：首頁 ==================== -->
     <section id="view-home" class="page-view active" aria-label="首頁">
@@ -101,23 +99,35 @@
         </a>
       </div>
 
-      <!-- 膠囊官方社群按鈕列：IG & Threads -->
+      <!-- 膠囊官方社群按鈕列：IG.jpg & Threads.png -->
       <div class="compact-social-row">
         <a id="btnInstagram" class="social-pill ig pill-btn" href="#" target="_blank" rel="noopener noreferrer">
-          <span class="pill-badge">IG</span>
+          <img
+            src="./IG.jpg"
+            alt="Instagram"
+            class="pill-icon-img"
+            onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-grid';"
+          />
+          <span class="pill-badge" style="display:none;">IG</span>
           <span class="pill-text">@jpandmine</span>
           <span class="pill-arrow">↗</span>
         </a>
 
         <a id="btnThreads" class="social-pill threads pill-btn" href="#" target="_blank" rel="noopener noreferrer">
-          <span class="pill-badge">@</span>
+          <img
+            src="./Threads.png"
+            alt="Threads"
+            class="pill-icon-img"
+            onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-grid';"
+          />
+          <span class="pill-badge" style="display:none;">@</span>
           <span class="pill-text">Threads</span>
           <span class="pill-arrow">↗</span>
         </a>
       </div>
     </section>
 
-    <!-- ==================== 頁面 2：新聞（三分類 + 按月份分類 + 網站同排版） ==================== -->
+    <!-- ==================== 頁面 2：新聞 ==================== -->
     <section id="view-news" class="page-view" aria-label="新聞">
       <div class="sub-tabs" role="tablist" aria-label="新聞分類分頁">
         <button class="sub-tab active pill-btn" role="tab" aria-selected="true" data-news-tab="anime">動漫</button>
@@ -142,7 +152,7 @@
       </div>
     </section>
 
-    <!-- ==================== 頁面 3：人氣王（頂端雙下拉選單 + 網站同分類） ==================== -->
+    <!-- ==================== 頁面 3：人氣王 ==================== -->
     <section id="view-king" class="page-view" aria-label="人氣王">
       <div class="reader-shell">
         <div class="reader-toolbar">
@@ -153,7 +163,6 @@
           </div>
         </div>
 
-        <!-- 頂端雙膠囊下拉選單：1. 依屆數  2. 依人氣王類型（含第二屆限定每日一首） -->
         <div class="king-filter-bar">
           <div class="select-pill-wrap">
             <label for="kingEditionSelect" class="sr-only">依屆數篩選</label>
@@ -182,7 +191,6 @@
     </section>
   </main>
 
-  <!-- 懸浮膠囊底部三頁籤導覽列 -->
   <nav class="bottom-nav" aria-label="主導覽列">
     <button class="nav-item active pill-btn" data-target="home" aria-current="page">
       <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
@@ -206,7 +214,7 @@
     </button>
   </nav>
 
-  <script src="./js/config.js?v=7"></script>
-  <script src="./js/app.js?v=7" defer></script>
+  <script src="./js/config.js?v=9"></script>
+  <script src="./js/app.js?v=9" defer></script>
 </body>
 </html>
