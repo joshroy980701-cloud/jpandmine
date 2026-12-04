@@ -7,15 +7,16 @@
   <meta name="description" content="日麥共同娛樂 — 動漫、J-POP、聲優生日與來台演唱會資訊整合平台" />
   <title>日麥共同娛樂 | JP &amp; Mine Entertainment</title>
   <link rel="icon" href="./日麥商標.jpg" type="image/jpeg" />
+  <link rel="shortcut icon" href="./日麥商標.jpg" type="image/jpeg" />
   <link rel="apple-touch-icon" href="./日麥商標.jpg" />
-  <link rel="manifest" href="./manifest.json?v=4" />
+  <link rel="manifest" href="./manifest.json?v=5" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/style.css?v=4" />
+  <link rel="stylesheet" href="./css/style.css?v=5" />
 </head>
 <body>
-  <!-- 固定頂部導覽列：左側改為「日麥商標.jpg」應用程式圖像 -->
+  <!-- 固定頂部導覽列：左側使用「日麥商標.jpg」作為應用程式圖示 -->
   <header class="app-header">
     <button id="headerBackBtn" class="header-brand pill-btn" aria-label="日麥共同娛樂首頁">
       <img
@@ -34,10 +35,14 @@
   <main class="app-main">
     <!-- ==================== 頁面 1：首頁 ==================== -->
     <section id="view-home" class="page-view active" aria-label="首頁">
-      <!-- 網路圖片輪播 + 同步切換說明文字 -->
+      <!-- 官方網站圖片輪播 + 同步切換說明文字 -->
       <div class="card carousel-card">
         <div class="carousel-viewport" id="carouselViewport">
-          <div class="carousel-track" id="carouselTrack"></div>
+          <div class="carousel-track" id="carouselTrack">
+            <div class="carousel-slide">
+              <div class="skeleton-loader carousel-skeleton"><span>正在同步官方網站輪播圖片...</span></div>
+            </div>
+          </div>
           <button class="carousel-arrow prev pill-btn" id="carouselPrev" aria-label="上一張">‹</button>
           <button class="carousel-arrow next pill-btn" id="carouselNext" aria-label="下一張">›</button>
           <div class="carousel-dots" id="carouselDots" role="tablist"></div>
@@ -130,7 +135,6 @@
           </div>
         </div>
 
-        <!-- 月份快速篩選列 -->
         <div id="newsMonthBar" class="month-filter-bar" aria-label="依月份篩選新聞"></div>
 
         <div id="reader-news-anime" class="reader-pane active"></div>
@@ -150,7 +154,6 @@
           </div>
         </div>
 
-        <!-- 頂端雙下拉選單：1. 依屆數  2. 依人氣王類型 -->
         <div class="king-filter-bar">
           <div class="select-pill-wrap">
             <label for="kingEditionSelect" class="sr-only">依屆數篩選</label>
@@ -201,7 +204,7 @@
     </button>
   </nav>
 
-  <script src="./js/config.js?v=4"></script>
-  <script src="./js/app.js?v=4" defer></script>
+  <script src="./js/config.js?v=5"></script>
+  <script src="./js/app.js?v=5" defer></script>
 </body>
 </html>
