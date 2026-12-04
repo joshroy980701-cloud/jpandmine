@@ -26,17 +26,24 @@ function upgradeGoogleImage(url, width = 1280) {
   return url;
 }
 
-async function downloadImageToLocal(context, imgUrl, filePath) {
+async function downloadImageToLocal(context, imgUrl, baseFilePath) {
   try {
-    const res = await context.request.get(imgUrl, { timeout: 20000 });
-    if (!res.ok()) return false;
+    const res = await context.request.get(imgUrl, { timeout: 25000 });
+    if (!res.ok()) return '';
     const buf = await res.body();
-    if (!buf || buf.length < 1024) return false;
-    fs.mkdirSync(path.dirname(filePath), { recursive: true });
-    fs.writeFileSync(filePath, buf);
-    return true;
+    if (!buf || buf.length < 1024) return '';
+
+    const ctype = (res.headers()['content-type'] || '').toLowerCase();
+    let ext = '.jpg';
+    if (ctype.includes('png')) ext = '.png';
+    else if (ctype.includes('webp')) ext = '.webp';
+
+    const fullPath = `${baseFilePath}${ext}`;
+    fs.mkdirSync(path.dirname(fullPath), { recursive: true });
+    fs.writeFileSync(fullPath, buf);
+    return `./${fullPath.replace(/\\/g, '/')}`;
   } catch (_) {
-    return false;
+    return '';
   }
 }
 
@@ -45,17 +52,19 @@ async function main() {
     headless: true,
     args: ['--no-sandbox', '--disable-setuid-sandbox']
   });
+
   const context = await browser.newContext({
     viewport: { width: 1280, height: 900 },
-    userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36'
+    userAgent:
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36'
   });
   const page = await context.newPage();
 
-  console.log('Opening homepage:', BASE_URL);
+  console.log('1. Loading homepage:', BASE_URL);
   await page.goto(BASE_URL, { waitUntil: 'domcontentloaded', timeout: 45000 });
   await page.waitForTimeout(4000);
 
-  // 1. 自動擷取導覽列子分頁真實網址
+  // 擷取導覽列各子分頁真實網址
   const navLinks = await page.evaluate(() => {
     const map = {};
     document.querySelectorAll('a[href]').forEach((a) => {
@@ -74,43 +83,42 @@ async function main() {
     about: cleanGoogleUrl(navLinks['關於日麥'] || `${BASE_URL}日麥歷年新聞/關於日麥`)
   };
 
-  // 2. 擷取首頁輪播區塊的所有不同圖片
+  // 精準鎖定 Google Sites 輪播容器抓取 4 張不同海報
   const collectedCarouselUrls = new Map();
 
-  const scanCarouselSection = async () => {
+  const scanCarousel = async () => {
     const found = await page.evaluate(() => {
       const main = document.querySelector('[role="main"]') || document.body;
-      const sections = Array.from(main.querySelectorAll('section'));
+      const carouselRoot =
+        main.querySelector('[aria-roledescription="carousel"]') ||
+        main.querySelector('[data-carousel-id]') ||
+        main;
+
       const urls = [];
+      const add = (raw) => {
+        if (!raw || !raw.startsWith('http')) return;
+        if (raw.includes('gstatic.com/images/icons')) return;
+        urls.push(raw);
+      };
 
-      for (const sec of sections) {
-        const txt = sec.textContent || '';
-        if (txt.includes('生日一覽')) break;
+      carouselRoot.querySelectorAll('img').forEach((img) => {
+        if (img.closest('a[href*="instagram.com"], a[href*="threads.com"]')) return;
+        add(img.currentSrc || img.getAttribute('src') || img.getAttribute('data-src') || '');
+      });
 
-        sec.querySelectorAll('img').forEach((img) => {
-          if (img.closest('a[href*="instagram.com"], a[href*="threads.com"]')) return;
-          const src = img.currentSrc || img.getAttribute('src') || img.getAttribute('data-src') || '';
-          if (src.startsWith('http') && !src.includes('gstatic.com/images/icons')) {
-            urls.push(src);
-          }
-        });
+      carouselRoot.querySelectorAll('*').forEach((el) => {
+        if (el.closest('a[href*="instagram.com"], a[href*="threads.com"]')) return;
+        const bg = getComputedStyle(el).backgroundImage;
+        if (!bg || bg === 'none') return;
+        for (const m of bg.matchAll(/url\(['"]?(https?:\/\/[^'")]+)['"]?\)/g)) {
+          add(m[1]);
+        }
+      });
 
-        sec.querySelectorAll('*').forEach((el) => {
-          if (el.closest('a[href*="instagram.com"], a[href*="threads.com"]')) return;
-          const bg = getComputedStyle(el).backgroundImage;
-          if (!bg || bg === 'none') return;
-          const matches = bg.matchAll(/url\(['"]?(https?:\/\/[^'")]+)['"]?\)/g);
-          for (const m of matches) {
-            if (!m[1].includes('gstatic.com/images/icons')) {
-              urls.push(m[1]);
-            }
-          }
-        });
-      }
-      return urls;
+      return { hasDedicatedRoot: carouselRoot !== main, urls };
     });
 
-    for (const raw of found) {
+    for (const raw of found.urls) {
       if (/=[sw]([1-7]\d|80)(?:[^0-9]|$)/.test(raw)) continue;
       const upgraded = upgradeGoogleImage(raw, 1280);
       const baseKey = upgraded.split('=')[0];
@@ -118,31 +126,34 @@ async function main() {
         collectedCarouselUrls.set(baseKey, upgraded);
       }
     }
+    return found.hasDedicatedRoot;
   };
 
-  await scanCarouselSection();
+  const hasDedicatedRoot = await scanCarousel();
 
-  const carouselControls = await page.$$('[role="main"] [role="tab"], [role="main"] button[aria-label*="Slide"], [role="main"] button[aria-label*="投影片"], [role="main"] button[aria-label*="Next"], [role="main"] button[aria-label*="下一"]');
-  for (const ctrl of carouselControls) {
-    await ctrl.click().catch(() => {});
+  // 逐一點擊輪播分頁點與下一張按鈕，觸發所有投影片圖片載入
+  const dots = await page.$$('[role="main"] [role="tab"], [role="main"] button[aria-label*="Slide"], [role="main"] button[aria-label*="投影片"]');
+  for (const dot of dots) {
+    await dot.click().catch(() => {});
     await page.waitForTimeout(700);
-    await scanCarouselSection();
+    await scanCarousel();
   }
 
   for (let i = 0; i < 5; i++) {
-    const nextArrow = await page.$('[role="main"] [aria-roledescription="carousel"] button:last-of-type, [role="main"] button[aria-label*="Next"], [role="main"] button[aria-label*="下一"]');
-    if (nextArrow) {
-      await nextArrow.click().catch(() => {});
-      await page.waitForTimeout(700);
-      await scanCarouselSection();
-    }
+    const nextBtn = await page.$(
+      '[role="main"] [aria-roledescription="carousel"] button:last-of-type, [role="main"] button[aria-label*="Next"], [role="main"] button[aria-label*="下一"]'
+    );
+    if (!nextBtn) break;
+    await nextBtn.click().catch(() => {});
+    await page.waitForTimeout(700);
+    await scanCarousel();
   }
 
   let carouselList = Array.from(collectedCarouselUrls.values());
-  if (carouselList.length >= 5) {
+  if (!hasDedicatedRoot && carouselList.length >= 5) {
     carouselList = carouselList.slice(1, 5);
   }
-  console.log('Extracted carousel images:', carouselList.length);
+  console.log('2. Captured distinct carousel images:', carouselList.length);
 
   const presetCaptions = [
     {
@@ -168,23 +179,23 @@ async function main() {
   ];
 
   const slides = [];
-  for (let idx = 0; idx < presetCaptions.length; idx++) {
-    const cap = presetCaptions[idx];
-    const remoteUrl = carouselList[idx];
-    let finalImg = './日麥商標.jpg';
-
+  for (let i = 0; i < presetCaptions.length; i++) {
+    const cap = presetCaptions[i];
+    const remoteUrl = carouselList[i];
+    let localImg = '';
     if (remoteUrl) {
-      const localRel = `./data/slide-${idx + 1}.jpg`;
-      const saved = await downloadImageToLocal(context, remoteUrl, `data/slide-${idx + 1}.jpg`);
-      finalImg = saved ? localRel : remoteUrl;
+      localImg = await downloadImageToLocal(context, remoteUrl, `data/slide-${i + 1}`);
     }
-    slides.push({ ...cap, image: finalImg });
+    slides.push({
+      ...cap,
+      image: localImg || remoteUrl || './日麥商標.jpg'
+    });
   }
 
-  // 3. 通用子頁面區塊擷取函式（單頁失敗不影響整體）
+  // 通用子分頁抓取函式（支援單欄與多欄並排卡片）
   async function scrapePageBlocks(targetUrl) {
     try {
-      console.log('Scraping subpage:', targetUrl);
+      console.log('3. Scraping subpage:', targetUrl);
       await page.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: 45000 });
       await page.waitForTimeout(3000);
 
@@ -250,7 +261,7 @@ async function main() {
         links: sec.links.map((l) => ({ text: l.text, href: cleanGoogleUrl(l.href) }))
       }));
     } catch (err) {
-      console.warn('Subpage skipped due to error:', targetUrl, err.message);
+      console.warn('Subpage skipped:', targetUrl, err.message);
       return [];
     }
   }
@@ -273,17 +284,21 @@ async function main() {
       const embeddedMonth = h0.match(/((?:20\d{2}\s*[年/.-]\s*)?\d{1,2}\s*月)/);
       if (embeddedMonth) currentMonth = embeddedMonth[1].replace(/\s+/g, '');
 
-      const title = h0 || sec.texts[0] || '日麥情報';
-      const body = h0 ? sec.texts.join(' ') : sec.texts.slice(1).join(' ');
-      const articleLink = sec.links.length > 0 ? sec.links[0].href : fallbackUrl;
+      // 若單一橫排包含多張圖片（多欄文章），逐一配對圖片、標題與超連結
+      const cardCount = Math.max(1, sec.images.length);
+      for (let i = 0; i < cardCount; i++) {
+        const title = sec.headings[i] || (i === 0 ? h0 : '') || sec.texts[i] || '日麥情報';
+        const body = sec.headings[i] ? (sec.texts[i] || '') : (i === 0 ? sec.texts.slice(1).join(' ') : '');
+        const linkObj = sec.links[i] || sec.links[0];
 
-      items.push({
-        month: currentMonth,
-        title,
-        text: body,
-        image: sec.images[0] || '',
-        link: articleLink
-      });
+        items.push({
+          month: currentMonth,
+          title,
+          text: body,
+          image: sec.images[i] || '',
+          link: linkObj ? linkObj.href : fallbackUrl
+        });
+      }
     }
     return items;
   }
@@ -314,14 +329,18 @@ async function main() {
     if (sec.images.length === 0 && sec.texts.length === 0 && h0.length <= 24) continue;
 
     const finalEdition = currentCategory === '每日一首' ? '第二屆' : currentEdition;
-    kingItems.push({
-      edition: finalEdition,
-      kingType: currentCategory,
-      title: h0 || sec.texts[0] || '得獎名單',
-      text: h0 ? sec.texts.join(' ') : sec.texts.slice(1).join(' '),
-      image: sec.images[0] || '',
-      link: sec.links.length > 0 ? sec.links[0].href : resolvedLinks.king
-    });
+    const cardCount = Math.max(1, sec.images.length);
+
+    for (let i = 0; i < cardCount; i++) {
+      kingItems.push({
+        edition: finalEdition,
+        kingType: currentCategory,
+        title: sec.headings[i] || (i === 0 ? h0 : '') || sec.texts[i] || '得獎名單',
+        text: sec.headings[i] ? (sec.texts[i] || '') : (i === 0 ? sec.texts.slice(1).join(' ') : ''),
+        image: sec.images[i] || '',
+        link: (sec.links[i] || sec.links[0])?.href || resolvedLinks.king
+      });
+    }
   }
 
   const output = {
@@ -338,7 +357,7 @@ async function main() {
 
   fs.mkdirSync('data', { recursive: true });
   fs.writeFileSync('data/site-data.json', JSON.stringify(output, null, 2), 'utf-8');
-  console.log('Saved data/site-data.json successfully!');
+  console.log('4. Sync finished! Slides:', slides.length, 'King items:', kingItems.length);
   await browser.close();
 }
 
