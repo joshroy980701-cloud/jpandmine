@@ -414,19 +414,21 @@ body {
   justify-content: space-between;
   font-size: 0.88rem;
   box-shadow: var(--shadow-card);
+  overflow: hidden;
 }
 
-.pill-badge {
-  display: inline-grid;
-  place-items: center;
-  min-width: 26px;
+.social-pill img,
+.pill-icon-img {
+  width: 26px;
   height: 26px;
-  padding: 0 7px;
-  border-radius: var(--radius-pill);
-  color: #fff;
-  font-size: 0.76rem;
-  font-weight: 700;
+  max-width: 26px;
+  max-height: 26px;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+  flex-shrink: 0;
 }
+
 
 .social-pill.ig .pill-badge {
   background: linear-gradient(135deg, #f58529, #dd2a7b, #8134af);
