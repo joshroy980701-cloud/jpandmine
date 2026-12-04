@@ -8,7 +8,7 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('btnInstagram').href = cfg.links.instagram;
   document.getElementById('btnThreads').href = cfg.links.threads;
 
-  // ==================== 2. 圖片輪播 + 同步文字切換 ====================
+  // ==================== 2. 網路圖片輪播 + 同步文字切換 ====================
   const track = document.getElementById('carouselTrack');
   const dotsWrap = document.getElementById('carouselDots');
   const captionBox = document.querySelector('.carousel-caption-box');
@@ -27,9 +27,10 @@ document.addEventListener('DOMContentLoaded', () => {
     img.src = slide.image;
     img.alt = slide.title;
     img.loading = idx === 0 ? 'eager' : 'lazy';
-    // 若外部自訂圖片載入失敗，自動退回內建向量圖避免破圖
+    img.referrerPolicy = 'no-referrer';
     img.onerror = () => {
-      img.src = createBannerSvg('#0f172a', '#1e293b', '#38bdf8', slide.tag, slide.title, '日麥共同娛樂');
+      img.onerror = null;
+      img.src = 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=1200&q=80';
     };
 
     slideEl.appendChild(img);
@@ -112,119 +113,193 @@ document.addEventListener('DOMContentLoaded', () => {
 
   lazyFrames.forEach((el) => calendarObserver.observe(el));
 
-  // ==================== 4. 繞過 X-Frame-Options：即時網頁內容擷取引擎 ====================
-  async function fetchGoogleSiteHtml(targetUrl) {
-    const proxies = [
-      async () => {
-        const res = await fetch(`https://api.allorigins.win/get?url=${encodeURIComponent(targetUrl)}`, { signal: AbortSignal.timeout(9000) });
-        if (!res.ok) throw new Error('allorigins failed');
-        const data = await res.json();
-        return data.contents;
-      },
-      async () => {
-        const res = await fetch(`https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(targetUrl)}`, { signal: AbortSignal.timeout(9000) });
-        if (!res.ok) throw new Error('codetabs failed');
-        return await res.text();
-      }
+  // ==================== 4. 新聞與人氣王：多重引擎擷取與原生卡片渲染 ====================
+  function renderMarkdownToBlocks(markdownText) {
+    const lines = markdownText.split('\n');
+    const blocks = [];
+    let currentCard = null;
+    const skipKeywords = [
+      'Title:', 'URL Source:', 'Markdown Content:', 'Search this site',
+      'Embedded Files', 'Skip to main content', 'Skip to navigation',
+      'Google Sites', 'Report abuse', 'Page details', 'Page updated'
     ];
 
-    for (const attempt of proxies) {
-      try {
-        const html = await attempt();
-        if (html && html.includes('<body')) return html;
-      } catch (_) {
-        // 嘗試下一個節點
+    function ensureCard() {
+      if (!currentCard) {
+        currentCard = document.createElement('div');
+        currentCard.className = 'site-article-block';
       }
+      return currentCard;
     }
-    throw new Error('無法取得網頁資料');
+
+    function flushCard() {
+      if (currentCard && currentCard.children.length > 0) {
+        blocks.push(currentCard);
+      }
+      currentCard = null;
+    }
+
+    lines.forEach((rawLine) => {
+      const line = rawLine.trim();
+      if (!line || line === '---' || line === '===') return;
+      if (skipKeywords.some((kw) => line.startsWith(kw) || line === kw)) return;
+      // 略過 Google Sites 頂部選單列項目
+      if (/^\*\s+\[(首頁|表單區|日麥盃人氣王|得獎名單|日麥歷年新聞|動漫|J-POP|關於日麥|More)\]/i.test(line)) return;
+
+      // 標題 (#, ##, ###)
+      const headingMatch = line.match(/^#{1,4}\s+(.+)/);
+      if (headingMatch) {
+        const titleText = headingMatch[1].replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').trim();
+        if (titleText && titleText !== '日麥共同娛樂') {
+          flushCard();
+          const card = ensureCard();
+          const h3 = document.createElement('h3');
+          h3.textContent = titleText;
+          card.appendChild(h3);
+        }
+        return;
+      }
+
+      // 圖片 ![alt](url)
+      const imgMatch = line.match(/!\[([^\]]*)\]\((https?:\/\/[^)]+)\)/);
+      if (imgMatch) {
+        const card = ensureCard();
+        const img = document.createElement('img');
+        img.src = imgMatch[2];
+        img.alt = imgMatch[1] || '日麥共同娛樂圖片';
+        img.loading = 'lazy';
+        img.referrerPolicy = 'no-referrer';
+        card.appendChild(img);
+        return;
+      }
+
+      // 列表項目 (* item 或 - item)
+      const listMatch = line.match(/^[-*]\s+(.+)/);
+      if (listMatch) {
+        const card = ensureCard();
+        let ul = card.querySelector('ul:last-child');
+        if (!ul) {
+          ul = document.createElement('ul');
+          card.appendChild(ul);
+        }
+        const li = document.createElement('li');
+        li.innerHTML = formatInlineLinks(listMatch[1]);
+        ul.appendChild(li);
+        return;
+      }
+
+      // 一般段落
+      const card = ensureCard();
+      const p = document.createElement('p');
+      p.innerHTML = formatInlineLinks(line);
+      card.appendChild(p);
+    });
+
+    flushCard();
+    return blocks;
   }
 
-  function extractCleanBlocks(rawHtml) {
+  function formatInlineLinks(text) {
+    const escaped = text
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+    return escaped.replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+  }
+
+  function extractFromRawHtml(rawHtml) {
     const doc = new DOMParser().parseFromString(rawHtml, 'text/html');
     const mainArea = doc.querySelector('[role="main"]') || doc.body;
-
-    // 移除 Google Sites 導覽列與系統雜訊
     mainArea.querySelectorAll('script, style, nav, header, footer, [role="navigation"], [role="banner"]').forEach((el) => el.remove());
 
-    const blocks = [];
-    const sections = mainArea.querySelectorAll('section');
+    const card = document.createElement('div');
+    card.className = 'site-article-block';
 
-    if (sections.length > 0) {
-      sections.forEach((sec) => {
-        const text = sec.textContent.replace(/\s+/g, ' ').trim();
-        if (!text || text === 'Google Sites' || text === 'Report abuse' || text === 'Page details') return;
+    mainArea.querySelectorAll('h1, h2, h3, p, li, img').forEach((node) => {
+      if (node.tagName === 'IMG') {
+        const src = node.getAttribute('src');
+        if (src && src.startsWith('http')) {
+          const img = document.createElement('img');
+          img.src = src;
+          img.loading = 'lazy';
+          img.referrerPolicy = 'no-referrer';
+          card.appendChild(img);
+        }
+        return;
+      }
+      const txt = node.textContent.trim();
+      if (!txt || ['Report abuse', 'Page details', 'Page updated', 'Google Sites'].includes(txt)) return;
 
-        const card = document.createElement('div');
-        card.className = 'site-article-block';
+      if (['H1', 'H2', 'H3'].includes(node.tagName)) {
+        const h3 = document.createElement('h3');
+        h3.textContent = txt;
+        card.appendChild(h3);
+      } else {
+        const p = document.createElement('p');
+        p.textContent = txt;
+        card.appendChild(p);
+      }
+    });
 
-        sec.querySelectorAll('h1, h2, h3, p, ul, ol, img').forEach((node) => {
-          if (node.tagName === 'IMG') {
-            const src = node.getAttribute('src');
-            if (src && src.startsWith('http')) {
-              const img = document.createElement('img');
-              img.src = src;
-              img.loading = 'lazy';
-              card.appendChild(img);
-            }
-            return;
-          }
-          const cleanText = node.textContent.trim();
-          if (!cleanText || ['Report abuse', 'Page details', 'Page updated'].includes(cleanText)) return;
+    return card.children.length > 0 ? [card] : [];
+  }
 
-          if (['H1', 'H2', 'H3'].includes(node.tagName)) {
-            const h = document.createElement('h3');
-            h.textContent = cleanText;
-            card.appendChild(h);
-          } else if (node.tagName === 'P') {
-            const p = document.createElement('p');
-            p.textContent = cleanText;
-            card.appendChild(p);
-          } else if (node.tagName === 'UL' || node.tagName === 'OL') {
-            const ul = document.createElement('ul');
-            node.querySelectorAll('li').forEach((li) => {
-              const t = li.textContent.trim();
-              if (t) {
-                const item = document.createElement('li');
-                item.textContent = t;
-                ul.appendChild(item);
-              }
-            });
-            if (ul.children.length > 0) card.appendChild(ul);
-          }
-        });
-
-        if (card.children.length > 0) blocks.push(card);
+  async function fetchPageBlocks(targetUrl) {
+    // 引擎 1：Jina Reader（可執行 JS 並穿透 X-Frame-Options）
+    try {
+      const res = await fetch(`https://r.jina.ai/${targetUrl}`, {
+        headers: { 'Accept': 'text/plain' },
+        signal: AbortSignal.timeout(10000)
       });
-    }
-    return blocks;
+      if (res.ok) {
+        const md = await res.text();
+        const blocks = renderMarkdownToBlocks(md);
+        if (blocks.length > 0) return blocks;
+      }
+    } catch (_) {}
+
+    // 引擎 2：AllOrigins Raw HTML
+    try {
+      const res = await fetch(`https://api.allorigins.win/raw?url=${encodeURIComponent(targetUrl)}`, {
+        signal: AbortSignal.timeout(9000)
+      });
+      if (res.ok) {
+        const html = await res.text();
+        const blocks = extractFromRawHtml(html);
+        if (blocks.length > 0) return blocks;
+      }
+    } catch (_) {}
+
+    // 引擎 3：CorsProxy.io
+    try {
+      const res = await fetch(`https://corsproxy.io/?url=${encodeURIComponent(targetUrl)}`, {
+        signal: AbortSignal.timeout(9000)
+      });
+      if (res.ok) {
+        const html = await res.text();
+        const blocks = extractFromRawHtml(html);
+        if (blocks.length > 0) return blocks;
+      }
+    } catch (_) {}
+
+    throw new Error('All fetch engines failed');
   }
 
   async function loadPageContent(paneId, url, title, forceRefresh = false) {
     if (loadedPanes.has(paneId) && !forceRefresh) return;
     const pane = document.getElementById(paneId);
-    pane.innerHTML = `<div class="skeleton-loader"><span>正在同步「${title}」最新資料...</span></div>`;
+    pane.innerHTML = `<div class="skeleton-loader"><span>正在同步「${title}」最新內容...</span></div>`;
 
     try {
-      const html = await fetchGoogleSiteHtml(url);
-      const blocks = extractCleanBlocks(html);
+      const blocks = await fetchPageBlocks(url);
       pane.innerHTML = '';
-
-      if (blocks.length > 0) {
-        blocks.forEach((b) => pane.appendChild(b));
-      } else {
-        pane.innerHTML = `
-          <div class="empty-state-card">
-            <p>目前此分頁尚無文字內容，或需直接於 Google Sites 檢視。</p>
-            <a class="fallback-cta-btn" href="${url}" target="_blank" rel="noopener noreferrer">前往原網頁查看 ↗</a>
-          </div>
-        `;
-      }
+      blocks.forEach((b) => pane.appendChild(b));
       loadedPanes.add(paneId);
     } catch (_) {
       pane.innerHTML = `
         <div class="empty-state-card">
-          <p>行動網路連線較慢，暫時無法自動同步內容。</p>
-          <a class="fallback-cta-btn" href="${url}" target="_blank" rel="noopener noreferrer">直接開啟「${title}」 ↗</a>
+          <p>目前網路連線較慢，可直接點擊下方按鈕瀏覽完整頁面：</p>
+          <a class="fallback-cta-btn pill-btn" href="${url}" target="_blank" rel="noopener noreferrer">開啟「${title}」 ↗</a>
         </div>
       `;
     }
@@ -266,7 +341,7 @@ document.addEventListener('DOMContentLoaded', () => {
     loadPageContent('reader-king-list', kingInfo.url, kingInfo.label, true);
   });
 
-  // ==================== 6. 底部三頁籤主導覽切換 ====================
+  // ==================== 6. 底部懸浮膠囊導覽列切換 ====================
   const navItems = document.querySelectorAll('.nav-item');
   const pageViews = document.querySelectorAll('.page-view');
   const statusBadge = document.getElementById('headerStatusBadge');
@@ -305,6 +380,6 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    navigator.serviceWorker.register('./sw.js?v=3').catch(() => {});
   }
 });
