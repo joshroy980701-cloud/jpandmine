@@ -10,6 +10,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: sync-site-data
+  cancel-in-progress: true
+
 jobs:
   sync:
     runs-on: ubuntu-latest
@@ -34,11 +38,16 @@ jobs:
       - name: Clean temp files & push updated data
         run: |
           rm -rf node_modules package.json package-lock.json
+          mkdir -p /tmp/scraped_data
+          cp -r data/* /tmp/scraped_data/
+          git fetch origin
+          git checkout -B "${GITHUB_REF_NAME}" "origin/${GITHUB_REF_NAME}"
+          mkdir -p data
+          cp -r /tmp/scraped_data/* data/
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/
           if ! git diff --staged --quiet; then
             git commit -m "chore: sync content and carousel images"
-            git pull --rebase origin main || git pull --rebase origin master || true
-            git push
+            git push origin "${GITHUB_REF_NAME}"
           fi
