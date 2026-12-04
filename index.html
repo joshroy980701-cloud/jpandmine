@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="description" content="日麥共同娛樂 — 動漫、J-POP、聲優生日與來台演唱會資訊整合平台" />
+  <title>日麥共同娛樂 | JP &amp; Mine Entertainment</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./css/style.css" />
+</head>
+<body>
+  <!-- 固定頂部導覽列 -->
+  <header class="app-header">
+    <button id="headerBackBtn" class="header-brand" aria-label="返回日麥共同娛樂首頁">
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+      </svg>
+      <span class="brand-title">日麥共同娛樂</span>
+    </button>
+    <span id="headerStatusBadge" class="header-badge">首頁</span>
+  </header>
+
+  <!-- 主內容視圖區 -->
+  <main class="app-main">
+    <!-- ==================== 頁面 1：首頁 ==================== -->
+    <section id="view-home" class="page-view active" aria-label="首頁">
+      <!-- 圖片輪播 + 同步切換說明文字 -->
+      <div class="card carousel-card">
+        <div class="carousel-viewport" id="carouselViewport">
+          <div class="carousel-track" id="carouselTrack"></div>
+          <button class="carousel-arrow prev" id="carouselPrev" aria-label="上一張">‹</button>
+          <button class="carousel-arrow next" id="carouselNext" aria-label="下一張">›</button>
+          <div class="carousel-dots" id="carouselDots" role="tablist"></div>
+        </div>
+        <!-- 隨輪播切換同步更新的說明區塊 -->
+        <div class="carousel-caption-box" aria-live="polite">
+          <span class="caption-tag" id="captionTag">最新公告</span>
+          <h2 class="caption-title" id="captionTitle">載入中...</h2>
+          <p class="caption-desc" id="captionDesc"></p>
+        </div>
+      </div>
+
+      <!-- 雙 Google 日曆區塊（電腦版雙欄 / 手機版自適應堆疊） -->
+      <div class="calendar-grid">
+        <!-- 日曆 1：生日一覽 -->
+        <article class="card calendar-card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">📅 生日一覽</h2>
+              <p class="card-subtitle">每日壽星自動同步（Google 日曆）</p>
+            </div>
+          </div>
+          <div class="legend-group" aria-label="生日分類顏色說明">
+            <span class="legend-pill jpop">🟦 J-POP 藝人</span>
+            <span class="legend-pill anime">🟨 動漫角色</span>
+            <span class="legend-pill seiyuu">🟪 聲優</span>
+          </div>
+          <div class="iframe-wrapper lazy-frame" data-calendar-key="birthdayCalendarUrl" data-title="生日一覽 Google 日曆">
+            <div class="skeleton-loader"><span>日曆載入中...</span></div>
+          </div>
+        </article>
+
+        <!-- 日曆 2：J-POP 來台演唱資訊 -->
+        <article class="card calendar-card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">🎤 J-POP 來台演唱資訊</h2>
+              <p class="card-subtitle">最新場次與售票日程（Google 日曆）</p>
+            </div>
+          </div>
+          <div class="legend-group">
+            <span class="legend-pill info">✨ 點擊日曆活動可查看詳細場地與時間</span>
+          </div>
+          <div class="iframe-wrapper lazy-frame" data-calendar-key="concertCalendarUrl" data-title="J-POP 來台演唱資訊日曆">
+            <div class="skeleton-loader"><span>日曆載入中...</span></div>
+          </div>
+        </article>
+      </div>
+
+      <!-- 功能按鈕區：補充表單 & 網站連結 -->
+      <div class="action-grid">
+        <a id="btnFormLink" class="action-btn primary" href="#" target="_blank" rel="noopener noreferrer">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+          </svg>
+          <div class="btn-text">
+            <strong>補充表單</strong>
+            <span>資訊投稿與缺漏回報</span>
+          </div>
+        </a>
+
+        <a id="btnSiteLink" class="action-btn secondary" href="#" target="_blank" rel="noopener noreferrer">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9" />
+          </svg>
+          <div class="btn-text">
+            <strong>官方網站 / 日麥 AI</strong>
+            <span>前往 Google Sites 完整站點</span>
+          </div>
+        </a>
+      </div>
+
+      <!-- 社群帳號區：IG 帳 & Threads 帳 -->
+      <div class="social-grid">
+        <a id="btnInstagram" class="social-card ig" href="#" target="_blank" rel="noopener noreferrer">
+          <div class="social-icon">IG</div>
+          <div class="social-meta">
+            <strong>Instagram 官方帳號</strong>
+            <span>@jpandmine</span>
+          </div>
+          <span class="external-arrow">↗</span>
+        </a>
+
+        <a id="btnThreads" class="social-card threads" href="#" target="_blank" rel="noopener noreferrer">
+          <div class="social-icon">@</div>
+          <div class="social-meta">
+            <strong>Threads 官方帳號</strong>
+            <span>@jpandmine</span>
+          </div>
+          <span class="external-arrow">↗</span>
+        </a>
+      </div>
+    </section>
+
+    <!-- ==================== 頁面 2：新聞（含 3 個子 Tab WebView） ==================== -->
+    <section id="view-news" class="page-view" aria-label="新聞">
+      <div class="sub-tabs" role="tablist" aria-label="新聞分類分頁">
+        <button class="sub-tab active" role="tab" aria-selected="true" data-news-tab="anime">動漫</button>
+        <button class="sub-tab" role="tab" aria-selected="false" data-news-tab="jpop">J-POP</button>
+        <button class="sub-tab" role="tab" aria-selected="false" data-news-tab="about">關於日麥</button>
+      </div>
+
+      <div class="webview-shell">
+        <div class="webview-toolbar">
+          <span id="newsCurrentLabel" class="webview-label">日麥歷年新聞 — 動漫</span>
+          <a id="newsExternalOpen" class="webview-open-btn" href="#" target="_blank" rel="noopener noreferrer">在外部開啟 ↗</a>
+        </div>
+        <!-- 3 個獨立快取容器，切換不重新載入 -->
+        <div id="webview-news-anime" class="webview-pane active"></div>
+        <div id="webview-news-jpop" class="webview-pane"></div>
+        <div id="webview-news-about" class="webview-pane"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 頁面 3：人氣王（得獎名單 WebView） ==================== -->
+    <section id="view-king" class="page-view" aria-label="人氣王">
+      <div class="webview-shell full-height">
+        <div class="webview-toolbar">
+          <span class="webview-label">🏆 日麥盃人氣王 — 得獎名單</span>
+          <a id="kingExternalOpen" class="webview-open-btn" href="#" target="_blank" rel="noopener noreferrer">在外部開啟 ↗</a>
+        </div>
+        <div id="webview-king-list" class="webview-pane active"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 固定底部三頁籤導覽列 -->
+  <nav class="bottom-nav" aria-label="主導覽列">
+    <button class="nav-item active" data-target="home" aria-current="page">
+      <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+      </svg>
+      <span>首頁</span>
+    </button>
+
+    <button class="nav-item" data-target="news">
+      <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" />
+      </svg>
+      <span>新聞</span>
+    </button>
+
+    <button class="nav-item" data-target="king">
+      <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
+      </svg>
+      <span>人氣王</span>
+    </button>
+  </nav>
+
+  <script src="./js/config.js"></script>
+  <script src="./js/app.js" defer></script>
+</body>
+</html>
