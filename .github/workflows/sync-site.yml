@@ -1,4 +1,4 @@
-name: Sync JP & Mine Google Sites Data
+name: Sync Site Data
 
 on:
   push:
@@ -11,33 +11,20 @@ permissions:
   contents: write
 
 concurrency:
-  group: sync-site-data
+  group: sync-site
   cancel-in-progress: true
 
 jobs:
   sync:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: '20'
-
-      - name: Sync Google Sites Data
-        run: node scripts/sync-site.mjs
-
-      - name: Commit and Push Data
-        run: |
+      - run: node scripts/sync-site.mjs
+      - run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/
-          if ! git diff --staged --quiet; then
-            git commit -m "chore: sync content and carousel images"
-            git pull --no-rebase -X theirs origin "${GITHUB_REF_NAME}" || true
-            git push origin "HEAD:${GITHUB_REF_NAME}"
-          fi
+          git diff --staged --quiet || (git commit -m "sync data" && git push)
