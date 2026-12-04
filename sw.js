@@ -1,11 +1,11 @@
-const CACHE_NAME = 'jpmine-shell-v4';
+const CACHE_NAME = 'jpmine-shell-v5';
 const SHELL_ASSETS = [
   './',
   './index.html',
-  './css/style.css?v=4',
-  './js/config.js?v=4',
-  './js/app.js?v=4',
-  './manifest.json?v=4',
+  './css/style.css?v=5',
+  './js/config.js?v=5',
+  './js/app.js?v=5',
+  './manifest.json?v=5',
   './日麥商標.jpg'
 ];
 
@@ -27,7 +27,6 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
-// Network-First 策略：有網路時優先抓最新 GitHub 版本，離線時秒開本地快取
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   event.respondWith(
