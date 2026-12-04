@@ -3,19 +3,19 @@
   "short_name": "日麥娛樂",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#0b1120",
-  "theme_color": "#0f172a",
+  "background_color": "#FF77B7",
+  "theme_color": "#FF77B7",
   "orientation": "portrait-primary",
   "icons": [
     {
-      "src": "https://placehold.co/192x192/0f172a/38bdf8?text=JP",
+      "src": "https://images.unsplash.com/photo-1542051841857-5f90071e7989?auto=format&fit=crop&w=192&h=192&q=80",
       "sizes": "192x192",
-      "type": "image/png"
+      "type": "image/jpeg"
     },
     {
-      "src": "https://placehold.co/512x512/0f172a/38bdf8?text=JP%26Mine",
+      "src": "https://images.unsplash.com/photo-1542051841857-5f90071e7989?auto=format&fit=crop&w=512&h=512&q=80",
       "sizes": "512x512",
-      "type": "image/png"
+      "type": "image/jpeg"
     }
   ]
 }
