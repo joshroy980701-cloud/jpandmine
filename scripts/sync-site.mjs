@@ -55,39 +55,84 @@ function upgradeImageUrl(raw, width = 1280) {
   return raw;
 }
 
-// 從首頁完整資料腳本中精準擷取 4 張不同輪播海報（排除頁首商標與 IG/Threads 小圖示）
-function extractHomepageCarouselUrls(decodedHtml) {
-  const regex = /https:\/\/lh[1-6]\.googleusercontent\.com\/[^\s"'<>\\)]+/g;
-  const candidates = [];
-  const seen = new Set();
+// 依據每張投影片的標題關鍵字，在 Google Sites 序列化資料中精準配對對應圖片
+function extractMatchedCarouselSlides(decodedHtml, presetCaptions) {
+  const imgRegex = /https:\/\/lh[1-6]\.googleusercontent\.com\/[^\s"'<>\\)]+/g;
+  const allImgs = [];
+  const seenKeys = new Set();
 
-  for (const match of decodedHtml.matchAll(regex)) {
-    const raw = match[0];
-    const pos = match.index ?? 0;
+  for (const m of decodedHtml.matchAll(imgRegex)) {
+    const raw = m[0];
+    const pos = m.index ?? 0;
     if (/=[sw]([1-7]\d|80)(?:[^0-9]|$)/.test(raw)) continue;
 
     const upgraded = upgradeImageUrl(raw, 1280);
     const baseKey = upgraded.split('=')[0];
-    if (seen.has(baseKey)) continue;
-    seen.add(baseKey);
-
-    const nearby = decodedHtml.slice(Math.max(0, pos - 450), pos + raw.length + 450).toLowerCase();
-    if (
-      nearby.includes('instagram.com') ||
-      nearby.includes('threads.com') ||
-      nearby.includes('favicon')
-    ) {
+    const nearby = decodedHtml.slice(Math.max(0, pos - 400), pos + raw.length + 400).toLowerCase();
+    if (nearby.includes('instagram.com') || nearby.includes('threads.com') || nearby.includes('favicon')) {
       continue;
     }
-
-    candidates.push(upgraded);
+    allImgs.push({ url: upgraded, baseKey, pos });
+    seenKeys.add(baseKey);
   }
 
-  // Google Sites 首頁第 1 張為網站頁首商標，第 2～5 張即為輪播區塊的 4 張海報
-  if (candidates.length >= 5) {
-    return candidates.slice(1, 5);
+  // 排除頁首導覽列商標（出現在 <header> 區塊內的圖片）
+  const headerMatch = decodedHtml.match(/<header[\s\S]*?<\/header>/i);
+  const headerImgKeys = new Set();
+  if (headerMatch) {
+    for (const hm of headerMatch[0].matchAll(imgRegex)) {
+      headerImgKeys.add(upgradeImageUrl(hm[0], 1280).split('=')[0]);
+    }
   }
-  return candidates.slice(0, 4);
+
+  const usedKeys = new Set(headerImgKeys);
+  const matchedUrls = new Array(presetCaptions.length).fill('');
+
+  // 第一輪：在資料腳本中尋找與該則標題最鄰近的專屬圖片
+  presetCaptions.forEach((cap, idx) => {
+    let searchFrom = 0;
+    let bestImg = null;
+    let bestDist = Infinity;
+
+    while (true) {
+      const titlePos = decodedHtml.indexOf(cap.matchKey, searchFrom);
+      if (titlePos === -1) break;
+      searchFrom = titlePos + cap.matchKey.length;
+
+      for (const item of allImgs) {
+        if (usedKeys.has(item.baseKey)) continue;
+        const dist = Math.abs(item.pos - titlePos);
+        if (dist < 1800 && dist < bestDist) {
+          bestDist = dist;
+          bestImg = item;
+        }
+      }
+    }
+
+    if (bestImg) {
+      matchedUrls[idx] = bestImg.url;
+      usedKeys.add(bestImg.baseKey);
+    }
+  });
+
+  // 第二輪：若有尚未配對到的項目，依序補上剩餘未使用的首頁輪播圖
+  const remaining = [];
+  const remSeen = new Set();
+  for (const item of allImgs) {
+    if (!usedKeys.has(item.baseKey) && !remSeen.has(item.baseKey)) {
+      remSeen.add(item.baseKey);
+      remaining.push(item.url);
+    }
+  }
+
+  let remIdx = 0;
+  for (let i = 0; i < matchedUrls.length; i++) {
+    if (!matchedUrls[i] && remaining[remIdx]) {
+      matchedUrls[i] = remaining[remIdx++];
+    }
+  }
+
+  return matchedUrls;
 }
 
 function extractGoogleImages(decodedHtml, width = 1000) {
@@ -213,7 +258,6 @@ async function main() {
   console.log('Fetching homepage:', BASE_URL);
   const homeHtml = await fetchHtml(BASE_URL);
 
-  // 1. 解析導覽列子分頁網址
   const navMap = {};
   for (const m of homeHtml.matchAll(/<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
     const label = stripTags(m[2]);
@@ -229,44 +273,52 @@ async function main() {
     about: navMap['關於日麥'] || `${BASE_URL}日麥歷年新聞/關於日麥`
   };
 
-  // 2. 擷取 4 張不同輪播海報並下載儲存至 data/
-  const carouselUrls = extractHomepageCarouselUrls(homeHtml);
-  console.log('Extracted distinct carousel images:', carouselUrls.length, carouselUrls);
-
   const presetCaptions = [
     {
+      matchKey: '動漫角推推',
       tag: '聯名企劃',
       title: '日麥共同娛樂×動漫角推推 合作決定',
       description: '跨界連動企劃正式啟動！鎖定最新動漫角色推薦與專屬社群活動。'
     },
     {
+      matchKey: '日麥霸道總裁',
       tag: '角色登場',
       title: '日麥共同娛樂之象徵人物「日麥霸道總裁」誕生',
       description: '官方代表角色正式亮相，未來將於各項活動與社群企劃中與大家見面！'
     },
     {
+      matchKey: '第二屆日麥盃人氣王進行中',
       tag: '人氣票選',
       title: '第二屆日麥盃人氣王進行中',
       description: '為你喜愛的角色與藝人應援！隨時前往「人氣王」分頁追蹤最新戰況與得獎名單。'
     },
     {
+      matchKey: '商標已換新',
       tag: '品牌升級',
       title: '商標已換新',
       description: '全新視覺識別系統上線，持續帶來更豐富的 J-POP 與動漫情報。'
     }
   ];
 
+  // 清除舊的 slide-* 圖檔避免副檔名殘留
+  if (fs.existsSync('data')) {
+    for (const f of fs.readdirSync('data')) {
+      if (f.startsWith('slide-')) fs.unlinkSync(path.join('data', f));
+    }
+  }
+
+  const matchedUrls = extractMatchedCarouselSlides(homeHtml, presetCaptions);
   const slides = [];
   for (let i = 0; i < presetCaptions.length; i++) {
-    const remoteUrl = carouselUrls[i];
+    const { matchKey, ...cap } = presetCaptions[i];
+    const remoteUrl = matchedUrls[i];
     const localImg = remoteUrl ? await downloadImageToLocal(remoteUrl, `data/slide-${i + 1}`) : '';
     slides.push({
-      ...presetCaptions[i],
+      ...cap,
       image: localImg || remoteUrl || './日麥商標.jpg'
     });
   }
 
-  // 3. 平行抓取新聞 3 頁與人氣王得獎名單
   const [animeHtml, jpopHtml, aboutHtml, kingHtml] = await Promise.all([
     fetchHtml(resolvedLinks.anime),
     fetchHtml(resolvedLinks.jpop),
@@ -323,7 +375,7 @@ async function main() {
 
   fs.mkdirSync('data', { recursive: true });
   fs.writeFileSync('data/site-data.json', JSON.stringify(output, null, 2), 'utf-8');
-  console.log('Done! Slides:', slides.map((s) => s.image));
+  console.log('Matched slides:', slides.map((s) => `${s.title} -> ${s.image}`));
 }
 
 main();
