@@ -1,11 +1,11 @@
-const CACHE_NAME = 'jpmine-shell-v2';
+const CACHE_NAME = 'jpmine-shell-v3';
 const SHELL_ASSETS = [
   './',
   './index.html',
-  './css/style.css',
-  './js/config.js',
-  './js/app.js',
-  './manifest.json'
+  './css/style.css?v=3',
+  './js/config.js?v=3',
+  './js/app.js?v=3',
+  './manifest.json?v=3'
 ];
 
 self.addEventListener('install', (event) => {
