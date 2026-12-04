@@ -1,11 +1,11 @@
-const CACHE_NAME = 'jpmine-shell-v11';
+const CACHE_NAME = 'jpmine-shell-v12';
 const SHELL_ASSETS = [
   './',
   './index.html',
-  './css/style.css?v=11',
-  './js/config.js?v=11',
-  './js/app.js?v=11',
-  './manifest.json?v=11',
+  './css/style.css?v=12',
+  './js/config.js?v=12',
+  './js/app.js?v=12',
+  './manifest.json?v=12',
   './日麥商標.jpg',
   './IG.jpg',
   './Threads.png'
