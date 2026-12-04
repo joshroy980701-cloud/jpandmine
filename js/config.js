@@ -1,44 +1,46 @@
 /**
  * 日麥共同娛樂 App 設定檔
+ * 首頁輪播圖片會自動從 baseUrl (https://sites.google.com/view/jpandmine/) 即時同步抓取
  */
 window.JPMINE_CONFIG = {
   baseUrl: 'https://sites.google.com/view/jpandmine/',
+  fallbackLogo: './日麥商標.jpg',
 
-  // 1. 首頁網路圖片輪播（切換時下方說明文字同步更新）
-  slides: [
+  // 首頁輪播預設說明文字（會與從官方網站抓到的輪播圖片一一對應）
+  defaultSlides: [
     {
       tag: '聯名企劃',
       title: '日麥共同娛樂 × 動漫角推推 合作決定',
       description: '跨界連動企劃正式啟動！鎖定最新動漫角色推薦與專屬社群活動。',
-      image: 'https://images.unsplash.com/photo-1542051841857-5f90071e7989?auto=format&fit=crop&w=1200&q=80'
+      image: './日麥商標.jpg'
     },
     {
       tag: '角色登場',
       title: '日麥共同娛樂之象徵人物「日麥霸道總裁」誕生',
       description: '官方代表角色正式亮相，未來將於各項活動與社群企劃中與大家見面！',
-      image: 'https://images.unsplash.com/photo-1513364776144-60967b0f800f?auto=format&fit=crop&w=1200&q=80'
+      image: './日麥商標.jpg'
     },
     {
       tag: '人氣票選',
       title: '第二屆日麥盃人氣王進行中',
       description: '為你喜愛的角色與藝人應援！隨時前往「人氣王」分頁追蹤最新戰況與得獎名單。',
-      image: 'https://images.unsplash.com/photo-1501281668745-f7f57925c3b4?auto=format&fit=crop&w=1200&q=80'
+      image: './日麥商標.jpg'
     },
     {
       tag: '品牌升級',
       title: '日麥共同娛樂 商標已換新',
       description: '全新視覺識別系統上線，持續帶來更豐富的 J-POP 與動漫情報。',
-      image: 'https://images.unsplash.com/photo-1493225457124-a3eb161ffa5f?auto=format&fit=crop&w=1200&q=80'
+      image: './日麥商標.jpg'
     }
   ],
 
-  // 2. 雙 Google 日曆嵌入網址
+  // 雙 Google 日曆嵌入網址
   calendars: {
     birthdayCalendarUrl: 'https://calendar.google.com/calendar/embed?color=%239fe1e7&src=kashin0701@gmail.com&ctz=Asia/Taipei&showTitle=0&showPrint=0&showCalendars=0',
     concertCalendarUrl: 'https://calendar.google.com/calendar/embed?color=%239fe1e7&src=jpandmine@gmail.com&ctz=Asia/Taipei&showTitle=0&showPrint=0&showCalendars=0'
   },
 
-  // 3. 按鈕與社群連結
+  // 按鈕與社群連結
   links: {
     supplementForm: 'https://sites.google.com/view/jpandmine/%E8%A1%A8%E5%96%AE%E5%8D%80',
     officialSite: 'https://sites.google.com/view/jpandmine/',
@@ -46,7 +48,7 @@ window.JPMINE_CONFIG = {
     threads: 'https://www.threads.com/@jpandmine'
   },
 
-  // 4. 新聞 3 頁 + 人氣王 1 頁來源網址
+  // 新聞 3 頁 + 人氣王 1 頁來源網址
   pages: {
     news: {
       anime: {
