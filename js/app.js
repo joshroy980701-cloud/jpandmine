@@ -58,11 +58,11 @@ document.addEventListener('DOMContentLoaded', () => {
     return img;
   };
 
-  // 3. 讀取 GitHub Actions 同步資料
+    // 3. 讀取 GitHub Actions 同步資料（永遠帶時間戳避免讀取到舊快取）
   const getSiteData = async (bust = false) => {
     if (siteJson && !bust) return siteJson;
     try {
-      const res = await fetch(`./data/site-data.json${bust ? `?t=${Date.now()}` : '?v=7'}`, { signal: AbortSignal.timeout(5000) });
+      const res = await fetch(`./data/site-data.json?t=${Date.now()}`, { signal: AbortSignal.timeout(6000) });
       if (res.ok) {
         siteJson = await res.json();
         bindLinks(siteJson.links);
