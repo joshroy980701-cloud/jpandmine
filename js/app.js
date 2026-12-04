@@ -2,6 +2,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const cfg = window.JPMINE_CONFIG;
   const newsDataCache = new Map();
   let kingAwardItems = [];
+  let activeSlides = [...cfg.defaultSlides];
 
   // ==================== 0. 最高螢幕更新率 (120Hz / 144Hz) rAF 動畫調度器 ====================
   const HighRefreshScheduler = (() => {
@@ -49,7 +50,112 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('btnInstagram').href = cfg.links.instagram;
   document.getElementById('btnThreads').href = cfg.links.threads;
 
-  // ==================== 2. 網路圖片輪播（原生最高更新率物理阻尼插值） ====================
+  // ==================== 2. 網站資料擷取引擎 ====================
+  async function fetchRawSiteMarkdownOrHtml(targetUrl) {
+    try {
+      const res = await fetch(`https://r.jina.ai/${targetUrl}`, {
+        headers: { 'Accept': 'text/plain' },
+        signal: AbortSignal.timeout(10000)
+      });
+      if (res.ok) {
+        const text = await res.text();
+        if (text && text.length > 60) return { type: 'md', content: text };
+      }
+    } catch (_) {}
+
+    try {
+      const res = await fetch(`https://api.allorigins.win/raw?url=${encodeURIComponent(targetUrl)}`, {
+        signal: AbortSignal.timeout(9000)
+      });
+      if (res.ok) {
+        const html = await res.text();
+        if (html && html.includes('<body')) return { type: 'html', content: html };
+      }
+    } catch (_) {}
+
+    try {
+      const res = await fetch(`https://corsproxy.io/?url=${encodeURIComponent(targetUrl)}`, {
+        signal: AbortSignal.timeout(9000)
+      });
+      if (res.ok) {
+        const html = await res.text();
+        if (html && html.includes('<body')) return { type: 'html', content: html };
+      }
+    } catch (_) {}
+
+    throw new Error('Fetch failed');
+  }
+
+  // 從官方首頁 (https://sites.google.com/view/jpandmine/) 擷取輪播區塊的真實圖片與文字
+  function extractHomepageCarousel(payload) {
+    const rawImages = [];
+    const extractedCaptions = [];
+
+    const addUniqueImage = (url) => {
+      if (!url || !url.startsWith('http')) return;
+      // 去除 Google CDN 尺寸後綴以比對是否為同一張原圖
+      const baseKey = url.split('=')[0];
+      if (!rawImages.some((existing) => existing.split('=')[0] === baseKey)) {
+        rawImages.push(url);
+      }
+    };
+
+    if (payload.type === 'md') {
+      const lines = payload.content.split('\n');
+      for (const raw of lines) {
+        const line = raw.trim();
+        // 遇到生日一覽或社群帳號連結即停止，確保只抓首頁輪播區的圖片
+        if (line.includes('生日一覽') || line.includes('社群媒體帳號連結')) break;
+        // 排除帶超連結的社群小圖示 [![Instagram](...)](...)
+        if (/^\[!\[/.test(line)) continue;
+
+        const imgMatch = line.match(/!\[([^\]]*)\]\((https?:\/\/[^)]+)\)/);
+        if (imgMatch) {
+          addUniqueImage(imgMatch[2]);
+          if (imgMatch[1] && imgMatch[1].trim() && imgMatch[1] !== 'Image') {
+            extractedCaptions.push(imgMatch[1].trim());
+          }
+        }
+      }
+    } else {
+      const doc = new DOMParser().parseFromString(payload.content, 'text/html');
+      const main = doc.querySelector('[role="main"]') || doc.body;
+      main.querySelectorAll('nav, header, footer, [role="navigation"]').forEach((el) => el.remove());
+
+      // 1. 檢查 <img> 與 data-src
+      main.querySelectorAll('img').forEach((img) => {
+        if (img.closest('a[href*="instagram.com"], a[href*="threads.com"]')) return;
+        const src = img.getAttribute('src') || img.getAttribute('data-src');
+        if (src && src.includes('googleusercontent.com')) {
+          addUniqueImage(src);
+        }
+      });
+
+      // 2. 檢查 Google Sites 輪播使用的背景圖 (style="background-image: url(...)")
+      main.querySelectorAll('[style*="background-image"]').forEach((el) => {
+        if (el.closest('a[href*="instagram.com"], a[href*="threads.com"]')) return;
+        const style = el.getAttribute('style') || '';
+        const bgMatch = style.match(/url\(['"]?(https?:\/\/[^'")]+)['"]?\)/);
+        if (bgMatch && bgMatch[1].includes('googleusercontent.com')) {
+          addUniqueImage(bgMatch[1]);
+        }
+      });
+    }
+
+    if (rawImages.length === 0) return null;
+
+    return rawImages.map((imgUrl, idx) => {
+      const preset = cfg.defaultSlides[idx];
+      return {
+        tag: preset ? preset.tag : `官方公告 #${idx + 1}`,
+        title: extractedCaptions[idx] || (preset ? preset.title : '日麥共同娛樂最新情報'),
+        description: preset ? preset.description : '點擊上方或前往官方網站查看更多活動詳情。',
+        image: imgUrl
+      };
+    });
+  }
+
+  // ==================== 3. 首頁輪播控制器（120Hz/144Hz 物理阻尼 + 同步文字） ====================
   const track = document.getElementById('carouselTrack');
   const dotsWrap = document.getElementById('carouselDots');
   const captionBox = document.querySelector('.carousel-caption-box');
@@ -62,29 +168,42 @@ document.addEventListener('DOMContentLoaded', () => {
   let targetPercent = 0;
   let autoplayTimer = null;
 
-  cfg.slides.forEach((slide, idx) => {
-    const slideEl = document.createElement('div');
-    slideEl.className = 'carousel-slide';
+  function renderCarouselSlides(slidesData) {
+    activeSlides = slidesData;
+    track.innerHTML = '';
+    dotsWrap.innerHTML = '';
+    currentSlide = 0;
+    currentPercent = 0;
+    targetPercent = 0;
+    track.style.transform = 'translate3d(0, 0, 0)';
 
-    const img = document.createElement('img');
-    img.src = slide.image;
-    img.alt = slide.title;
-    img.loading = idx === 0 ? 'eager' : 'lazy';
-    img.referrerPolicy = 'no-referrer';
-    img.onerror = () => {
-      img.onerror = null;
-      img.src = 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=1200&q=80';
-    };
+    activeSlides.forEach((slide, idx) => {
+      const slideEl = document.createElement('div');
+      slideEl.className = 'carousel-slide';
 
-    slideEl.appendChild(img);
-    track.appendChild(slideEl);
+      const img = document.createElement('img');
+      img.src = slide.image;
+      img.alt = slide.title;
+      img.loading = idx === 0 ? 'eager' : 'lazy';
+      img.referrerPolicy = 'no-referrer';
+      img.onerror = () => {
+        img.onerror = null;
+        img.src = cfg.fallbackLogo;
+      };
 
-    const dot = document.createElement('button');
-    dot.className = `carousel-dot ${idx === 0 ? 'active' : ''}`;
-    dot.setAttribute('aria-label', `切換至第 ${idx + 1} 張`);
-    dot.addEventListener('click', () => goToSlide(idx));
-    dotsWrap.appendChild(dot);
-  });
+      slideEl.appendChild(img);
+      track.appendChild(slideEl);
+
+      const dot = document.createElement('button');
+      dot.className = `carousel-dot ${idx === 0 ? 'active' : ''}`;
+      dot.setAttribute('aria-label', `切換至第 ${idx + 1} 張`);
+      dot.addEventListener('click', () => goToSlide(idx));
+      dotsWrap.appendChild(dot);
+    });
+
+    updateCaption(0);
+    startAutoplay();
+  }
 
   function animateCarouselTrack() {
     HighRefreshScheduler.add((dt) => {
@@ -94,7 +213,6 @@ document.addEventListener('DOMContentLoaded', () => {
         track.style.transform = `translate3d(-${currentPercent}%, 0, 0)`;
         return false;
       }
-      // 幀率無關平滑阻尼 (在 120Hz / 144Hz 螢幕上展現極致絲滑)
       const factor = 1 - Math.exp(-16 * dt);
       currentPercent += diff * factor;
       track.style.transform = `translate3d(-${currentPercent}%, 0, 0)`;
@@ -103,7 +221,8 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function updateCaption(index) {
-    const item = cfg.slides[index];
+    const item = activeSlides[index] || activeSlides[0];
+    if (!item) return;
     captionTag.textContent = item.tag;
     captionTitle.textContent = item.title;
     captionDesc.textContent = item.description;
@@ -114,7 +233,8 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function goToSlide(index) {
-    const total = cfg.slides.length;
+    const total = activeSlides.length;
+    if (total === 0) return;
     currentSlide = (index + total) % total;
     targetPercent = currentSlide * 100;
     animateCarouselTrack();
@@ -145,13 +265,25 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function startAutoplay() {
     clearInterval(autoplayTimer);
+    if (activeSlides.length <= 1) return;
     autoplayTimer = setInterval(() => goToSlide(currentSlide + 1), 4500);
   }
 
+  // 啟動時先顯示第一則標題，並立即從官方網站抓取真實輪播圖片
   updateCaption(0);
-  startAutoplay();
+  (async function initSiteCarousel() {
+    try {
+      const payload = await fetchRawSiteMarkdownOrHtml(cfg.baseUrl);
+      const siteSlides = extractHomepageCarousel(payload);
+      if (siteSlides && siteSlides.length > 0) {
+        renderCarouselSlides(siteSlides);
+        return;
+      }
+    } catch (_) {}
+    renderCarouselSlides(cfg.defaultSlides);
+  })();
 
-  // ==================== 3. Google 日曆視口懶載入 ====================
+  // ==================== 4. Google 日曆視口懶載入 ====================
   const lazyFrames = document.querySelectorAll('.lazy-frame');
   const calendarObserver = new IntersectionObserver((entries, obs) => {
     entries.forEach((entry) => {
@@ -173,33 +305,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   lazyFrames.forEach((el) => calendarObserver.observe(el));
 
-  // ==================== 4. 網站資料擷取引擎（Jina Reader + 多節點備援） ====================
-  async function fetchRawSiteMarkdownOrHtml(targetUrl) {
-    try {
-      const res = await fetch(`https://r.jina.ai/${targetUrl}`, {
-        headers: { 'Accept': 'text/plain' },
-        signal: AbortSignal.timeout(10000)
-      });
-      if (res.ok) {
-        const text = await res.text();
-        if (text && text.length > 60) return { type: 'md', content: text };
-      }
-    } catch (_) {}
-
-    try {
-      const res = await fetch(`https://api.allorigins.win/raw?url=${encodeURIComponent(targetUrl)}`, {
-        signal: AbortSignal.timeout(9000)
-      });
-      if (res.ok) {
-        const html = await res.text();
-        if (html && html.includes('<body')) return { type: 'html', content: html };
-      }
-    } catch (_) {}
-
-    throw new Error('Fetch failed');
-  }
-
-  // 解析網頁內容為結構化項目清單（含圖片、標題、內文、連結、月份/屆數標記）
+  // ==================== 5. 解析網站文章與月份/屆數結構 ====================
   function parseStructuredSections(payload) {
     const items = [];
     const skipWords = [
@@ -238,7 +344,6 @@ document.addEventListener('DOMContentLoaded', () => {
         if (skipWords.some((w) => line === w || line.startsWith(w))) return;
         if (/^\*\s+\[(首頁|表單區|日麥盃人氣王|得獎名單|日麥歷年新聞|動漫|J-POP|關於日麥|More)\]/i.test(line)) return;
 
-        // 偵測月份標題（例如：2026年12月、2026/12、12月新聞）
         const monthMatch = line.match(/^(?:#{1,4}\s*)?((?:20\d{2}\s*[年/.-]\s*)?\d{1,2}\s*月)(?:份|新聞|情報|資訊)?$/);
         if (monthMatch) {
           flushItem();
@@ -246,7 +351,6 @@ document.addEventListener('DOMContentLoaded', () => {
           return;
         }
 
-        // 一般標題
         const hMatch = line.match(/^#{1,4}\s+(.+)/);
         if (hMatch) {
           flushItem();
@@ -254,7 +358,6 @@ document.addEventListener('DOMContentLoaded', () => {
           return;
         }
 
-        // 圖片
         const imgMatch = line.match(/!\[([^\]]*)\]\((https?:\/\/[^)]+)\)/);
         if (imgMatch) {
           if (currentImage) flushItem();
@@ -263,7 +366,6 @@ document.addEventListener('DOMContentLoaded', () => {
           return;
         }
 
-        // 連結
         const linkMatch = line.match(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/);
         if (linkMatch) {
           currentLink = linkMatch[2];
@@ -310,14 +412,12 @@ document.addEventListener('DOMContentLoaded', () => {
     return items;
   }
 
-  // ==================== 5. 新聞頁面：按月份分類 + 網站同排版網格 ====================
+  // ==================== 6. 新聞頁面：按月份分類 + 網站同排版網格 ====================
   const newsTabs = document.querySelectorAll('.sub-tab');
   const newsMonthBar = document.getElementById('newsMonthBar');
   let activeNewsKey = 'anime';
-  let activeMonthFilter = 'ALL';
 
   function renderNewsView(key, selectedMonth = 'ALL') {
-    activeMonthFilter = selectedMonth;
     const pane = document.getElementById(`reader-news-${key}`);
     const items = newsDataCache.get(key) || [];
 
@@ -332,10 +432,8 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    // 整理不重複月份清單
     const months = Array.from(new Set(items.map((it) => it.month)));
 
-    // 渲染月份膠囊篩選列（僅在「動漫」與「J-POP」顯示月份分類）
     if (key === 'about') {
       newsMonthBar.innerHTML = '';
     } else {
@@ -355,7 +453,6 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }
 
-    // 依月份分組並套用 Google Sites 同款圖文卡片網格
     const targetMonths = selectedMonth === 'ALL' ? months : [selectedMonth];
     pane.innerHTML = '';
 
@@ -454,7 +551,7 @@ document.addEventListener('DOMContentLoaded', () => {
     loadNewsTab(activeNewsKey, true);
   });
 
-  // ==================== 6. 人氣王頁面：雙膠囊下拉選單（依屆數 & 依人氣王類型） ====================
+  // ==================== 7. 人氣王頁面：雙膠囊下拉選單 ====================
   const kingEditionSelect = document.getElementById('kingEditionSelect');
   const kingTypeSelect = document.getElementById('kingTypeSelect');
 
@@ -583,7 +680,7 @@ document.addEventListener('DOMContentLoaded', () => {
   kingTypeSelect.addEventListener('change', renderKingShowcase);
   document.getElementById('kingRefreshBtn').addEventListener('click', () => loadKingPage(true));
 
-  // ==================== 7. 底部懸浮膠囊導覽列切換 ====================
+  // ==================== 8. 底部懸浮膠囊導覽列切換 ====================
   const navItems = document.querySelectorAll('.nav-item');
   const pageViews = document.querySelectorAll('.page-view');
   const statusBadge = document.getElementById('headerStatusBadge');
@@ -620,6 +717,6 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js?v=4').catch(() => {});
+    navigator.serviceWorker.register('./sw.js?v=5').catch(() => {});
   }
 });
