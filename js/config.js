@@ -1,55 +1,35 @@
 /**
- * 產生離線秒開的高畫質 SVG 向量海報（零網路延遲、永不破圖）
- * 若有實體海報圖片，可將 image 欄位替換為 './assets/banner1.jpg' 等路徑
+ * 日麥共同娛樂 App 設定檔
+ * 輪播圖片採用網路高速圖庫 CDN（支援自動 WebP 壓縮），日後可直接替換為任意網路圖片網址
  */
-function createBannerSvg(bg1, bg2, accent, badge, mainText, subText) {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
-    <defs>
-      <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0%" stop-color="${bg1}"/>
-        <stop offset="100%" stop-color="${bg2}"/>
-      </linearGradient>
-    </defs>
-    <rect width="1280" height="720" fill="url(#g)"/>
-    <circle cx="1120" cy="140" r="240" fill="${accent}" fill-opacity="0.12"/>
-    <circle cx="180" cy="620" r="280" fill="${accent}" fill-opacity="0.08"/>
-    <rect x="80" y="170" width="160" height="44" rx="22" fill="${accent}"/>
-    <text x="160" y="199" font-family="sans-serif" font-size="22" font-weight="bold" fill="#0b1120" text-anchor="middle">${badge}</text>
-    <text x="80" y="310" font-family="sans-serif" font-size="54" font-weight="bold" fill="#f8fafc">${mainText}</text>
-    <text x="80" y="385" font-family="sans-serif" font-size="30" fill="#cbd5e1">${subText}</text>
-    <text x="80" y="640" font-family="sans-serif" font-size="22" font-weight="bold" fill="${accent}" letter-spacing="3">JP &amp; MINE ENTERTAINMENT</text>
-  </svg>`;
-  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
-}
-
 window.JPMINE_CONFIG = {
   baseUrl: 'https://sites.google.com/view/jpandmine/',
 
-  // 1. 首頁圖片輪播（每張圖片切換時，下方說明文字同步更新）
+  // 1. 首頁網路圖片輪播（切換時下方文字同步更新）
   slides: [
     {
       tag: '聯名企劃',
       title: '日麥共同娛樂 × 動漫角推推 合作決定',
       description: '跨界連動企劃正式啟動！鎖定最新動漫角色推薦與專屬社群活動。',
-      image: createBannerSvg('#0f172a', '#1e3a8a', '#38bdf8', 'COLLABORATION', '日麥共同娛樂 × 動漫角推推', '跨界合作企劃正式決定・最新情報公開')
+      image: 'https://images.unsplash.com/photo-1542051841857-5f90071e7989?auto=format&fit=crop&w=1200&q=80'
     },
     {
       tag: '角色登場',
       title: '日麥共同娛樂之象徵人物「日麥霸道總裁」誕生',
       description: '官方代表角色正式亮相，未來將於各項活動與社群企劃中與大家見面！',
-      image: createBannerSvg('#18181b', '#451a03', '#fbbf24', 'NEW CHARACTER', '象徵人物「日麥霸道總裁」誕生', '日麥共同娛樂官方代表角色正式登場')
+      image: 'https://images.unsplash.com/photo-1513364776144-60967b0f800f?auto=format&fit=crop&w=1200&q=80'
     },
     {
       tag: '人氣票選',
       title: '第二屆日麥盃人氣王進行中',
       description: '為你喜愛的角色與藝人應援！隨時前往「人氣王」分頁追蹤最新戰況與得獎名單。',
-      image: createBannerSvg('#1e1b4b', '#4c1d95', '#c084fc', 'POPULARITY VOTE', '第二屆日麥盃人氣王進行中', '應援投票熱烈展開・立即查看得獎名單')
+      image: 'https://images.unsplash.com/photo-1501281668745-f7f57925c3b4?auto=format&fit=crop&w=1200&q=80'
     },
     {
       tag: '品牌升級',
       title: '日麥共同娛樂 商標已換新',
       description: '全新視覺識別系統上線，持續帶來更豐富的 J-POP 與動漫情報。',
-      image: createBannerSvg('#042f2e', '#115e59', '#2dd4bf', 'BRAND RENEWAL', '日麥共同娛樂 全新商標上線', '全新視覺識別・整合 J-POP 與動漫資訊')
+      image: 'https://images.unsplash.com/photo-1493225457124-a3eb161ffa5f?auto=format&fit=crop&w=1200&q=80'
     }
   ],
 
