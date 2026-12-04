@@ -1,6 +1,6 @@
 document.addEventListener('DOMContentLoaded', () => {
   const cfg = window.JPMINE_CONFIG;
-  const loadedWebviews = new Set();
+  const loadedPanes = new Set();
 
   // ==================== 1. 綁定外部按鈕與社群連結 ====================
   document.getElementById('btnFormLink').href = cfg.links.supplementForm;
@@ -22,7 +22,17 @@ document.addEventListener('DOMContentLoaded', () => {
   cfg.slides.forEach((slide, idx) => {
     const slideEl = document.createElement('div');
     slideEl.className = 'carousel-slide';
-    slideEl.innerHTML = `<img src="${slide.image}" alt="${slide.title}" loading="${idx === 0 ? 'eager' : 'lazy'}" />`;
+
+    const img = document.createElement('img');
+    img.src = slide.image;
+    img.alt = slide.title;
+    img.loading = idx === 0 ? 'eager' : 'lazy';
+    // 若外部自訂圖片載入失敗，自動退回內建向量圖避免破圖
+    img.onerror = () => {
+      img.src = createBannerSvg('#0f172a', '#1e293b', '#38bdf8', slide.tag, slide.title, '日麥共同娛樂');
+    };
+
+    slideEl.appendChild(img);
     track.appendChild(slideEl);
 
     const dot = document.createElement('button');
@@ -38,7 +48,6 @@ document.addEventListener('DOMContentLoaded', () => {
     captionTitle.textContent = item.title;
     captionDesc.textContent = item.description;
 
-    // 觸發文字切換過渡動畫
     captionBox.classList.remove('caption-swap');
     void captionBox.offsetWidth;
     captionBox.classList.add('caption-swap');
@@ -58,7 +67,6 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('carouselPrev').addEventListener('click', () => goToSlide(currentSlide - 1));
   document.getElementById('carouselNext').addEventListener('click', () => goToSlide(currentSlide + 1));
 
-  // 手勢滑動支援 (Touch Swipe)
   let touchStartX = 0;
   const viewport = document.getElementById('carouselViewport');
   viewport.addEventListener('touchstart', (e) => {
@@ -82,7 +90,7 @@ document.addEventListener('DOMContentLoaded', () => {
   updateCaption(0);
   startAutoplay();
 
-  // ==================== 3. Google 日曆 IntersectionObserver 懶載入 ====================
+  // ==================== 3. Google 日曆視口懶載入 ====================
   const lazyFrames = document.querySelectorAll('.lazy-frame');
   const calendarObserver = new IntersectionObserver((entries, obs) => {
     entries.forEach((entry) => {
@@ -104,29 +112,131 @@ document.addEventListener('DOMContentLoaded', () => {
 
   lazyFrames.forEach((el) => calendarObserver.observe(el));
 
-  // ==================== 4. WebView 按需掛載 + Keep-Alive 快取 ====================
-  function mountWebviewOnce(paneId, url, title) {
-    if (loadedWebviews.has(paneId)) return;
-    const pane = document.getElementById(paneId);
-    pane.innerHTML = `
-      <div class="skeleton-loader"><span>正在載入「${title}」網頁資料...</span></div>
-      <iframe src="${url}" title="${title}" referrerpolicy="no-referrer-when-downgrade"></iframe>
-    `;
-    const iframe = pane.querySelector('iframe');
-    iframe.onload = () => {
-      const loader = pane.querySelector('.skeleton-loader');
-      if (loader) loader.remove();
-    };
-    loadedWebviews.add(paneId);
+  // ==================== 4. 繞過 X-Frame-Options：即時網頁內容擷取引擎 ====================
+  async function fetchGoogleSiteHtml(targetUrl) {
+    const proxies = [
+      async () => {
+        const res = await fetch(`https://api.allorigins.win/get?url=${encodeURIComponent(targetUrl)}`, { signal: AbortSignal.timeout(9000) });
+        if (!res.ok) throw new Error('allorigins failed');
+        const data = await res.json();
+        return data.contents;
+      },
+      async () => {
+        const res = await fetch(`https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(targetUrl)}`, { signal: AbortSignal.timeout(9000) });
+        if (!res.ok) throw new Error('codetabs failed');
+        return await res.text();
+      }
+    ];
+
+    for (const attempt of proxies) {
+      try {
+        const html = await attempt();
+        if (html && html.includes('<body')) return html;
+      } catch (_) {
+        // 嘗試下一個節點
+      }
+    }
+    throw new Error('無法取得網頁資料');
   }
 
-  // 新聞三子分頁切換
+  function extractCleanBlocks(rawHtml) {
+    const doc = new DOMParser().parseFromString(rawHtml, 'text/html');
+    const mainArea = doc.querySelector('[role="main"]') || doc.body;
+
+    // 移除 Google Sites 導覽列與系統雜訊
+    mainArea.querySelectorAll('script, style, nav, header, footer, [role="navigation"], [role="banner"]').forEach((el) => el.remove());
+
+    const blocks = [];
+    const sections = mainArea.querySelectorAll('section');
+
+    if (sections.length > 0) {
+      sections.forEach((sec) => {
+        const text = sec.textContent.replace(/\s+/g, ' ').trim();
+        if (!text || text === 'Google Sites' || text === 'Report abuse' || text === 'Page details') return;
+
+        const card = document.createElement('div');
+        card.className = 'site-article-block';
+
+        sec.querySelectorAll('h1, h2, h3, p, ul, ol, img').forEach((node) => {
+          if (node.tagName === 'IMG') {
+            const src = node.getAttribute('src');
+            if (src && src.startsWith('http')) {
+              const img = document.createElement('img');
+              img.src = src;
+              img.loading = 'lazy';
+              card.appendChild(img);
+            }
+            return;
+          }
+          const cleanText = node.textContent.trim();
+          if (!cleanText || ['Report abuse', 'Page details', 'Page updated'].includes(cleanText)) return;
+
+          if (['H1', 'H2', 'H3'].includes(node.tagName)) {
+            const h = document.createElement('h3');
+            h.textContent = cleanText;
+            card.appendChild(h);
+          } else if (node.tagName === 'P') {
+            const p = document.createElement('p');
+            p.textContent = cleanText;
+            card.appendChild(p);
+          } else if (node.tagName === 'UL' || node.tagName === 'OL') {
+            const ul = document.createElement('ul');
+            node.querySelectorAll('li').forEach((li) => {
+              const t = li.textContent.trim();
+              if (t) {
+                const item = document.createElement('li');
+                item.textContent = t;
+                ul.appendChild(item);
+              }
+            });
+            if (ul.children.length > 0) card.appendChild(ul);
+          }
+        });
+
+        if (card.children.length > 0) blocks.push(card);
+      });
+    }
+    return blocks;
+  }
+
+  async function loadPageContent(paneId, url, title, forceRefresh = false) {
+    if (loadedPanes.has(paneId) && !forceRefresh) return;
+    const pane = document.getElementById(paneId);
+    pane.innerHTML = `<div class="skeleton-loader"><span>正在同步「${title}」最新資料...</span></div>`;
+
+    try {
+      const html = await fetchGoogleSiteHtml(url);
+      const blocks = extractCleanBlocks(html);
+      pane.innerHTML = '';
+
+      if (blocks.length > 0) {
+        blocks.forEach((b) => pane.appendChild(b));
+      } else {
+        pane.innerHTML = `
+          <div class="empty-state-card">
+            <p>目前此分頁尚無文字內容，或需直接於 Google Sites 檢視。</p>
+            <a class="fallback-cta-btn" href="${url}" target="_blank" rel="noopener noreferrer">前往原網頁查看 ↗</a>
+          </div>
+        `;
+      }
+      loadedPanes.add(paneId);
+    } catch (_) {
+      pane.innerHTML = `
+        <div class="empty-state-card">
+          <p>行動網路連線較慢，暫時無法自動同步內容。</p>
+          <a class="fallback-cta-btn" href="${url}" target="_blank" rel="noopener noreferrer">直接開啟「${title}」 ↗</a>
+        </div>
+      `;
+    }
+  }
+
+  // ==================== 5. 新聞三子分頁切換 ====================
   const newsTabs = document.querySelectorAll('.sub-tab');
   let activeNewsKey = 'anime';
 
-  function switchNewsTab(key) {
+  function switchNewsTab(key, force = false) {
     activeNewsKey = key;
-    const info = cfg.webviews.news[key];
+    const info = cfg.pages.news[key];
     document.getElementById('newsCurrentLabel').textContent = info.label;
     document.getElementById('newsExternalOpen').href = info.url;
 
@@ -137,17 +247,26 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     ['anime', 'jpop', 'about'].forEach((k) => {
-      document.getElementById(`webview-news-${k}`).classList.toggle('active', k === key);
+      document.getElementById(`reader-news-${k}`).classList.toggle('active', k === key);
     });
 
-    mountWebviewOnce(`webview-news-${key}`, info.url, info.label);
+    loadPageContent(`reader-news-${key}`, info.url, info.label, force);
   }
 
   newsTabs.forEach((btn) => {
     btn.addEventListener('click', () => switchNewsTab(btn.dataset.newsTab));
   });
 
-  // ==================== 5. 底部三頁籤主導覽切換 ====================
+  document.getElementById('newsRefreshBtn').addEventListener('click', () => {
+    switchNewsTab(activeNewsKey, true);
+  });
+
+  document.getElementById('kingRefreshBtn').addEventListener('click', () => {
+    const kingInfo = cfg.pages.king;
+    loadPageContent('reader-king-list', kingInfo.url, kingInfo.label, true);
+  });
+
+  // ==================== 6. 底部三頁籤主導覽切換 ====================
   const navItems = document.querySelectorAll('.nav-item');
   const pageViews = document.querySelectorAll('.page-view');
   const statusBadge = document.getElementById('headerStatusBadge');
@@ -168,13 +287,12 @@ document.addEventListener('DOMContentLoaded', () => {
     statusBadge.textContent = badgeNames[target];
     window.scrollTo({ top: 0, behavior: 'smooth' });
 
-    // 進入對應頁面時才觸發該 WebView 載入
     if (target === 'news') {
       switchNewsTab(activeNewsKey);
     } else if (target === 'king') {
-      const kingInfo = cfg.webviews.king;
+      const kingInfo = cfg.pages.king;
       document.getElementById('kingExternalOpen').href = kingInfo.url;
-      mountWebviewOnce('webview-king-list', kingInfo.url, kingInfo.label);
+      loadPageContent('reader-king-list', kingInfo.url, kingInfo.label);
     }
   }
 
@@ -182,12 +300,10 @@ document.addEventListener('DOMContentLoaded', () => {
     btn.addEventListener('click', () => switchMainPage(btn.dataset.target));
   });
 
-  // 點擊左上角「← 日麥共同娛樂」返回首頁
   document.getElementById('headerBackBtn').addEventListener('click', () => {
     switchMainPage('home');
   });
 
-  // 註冊 Service Worker 提升二次開啟效能
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
