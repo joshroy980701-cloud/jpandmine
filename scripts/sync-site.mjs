@@ -8,10 +8,15 @@ const HEADERS = {
   'Accept-Language': 'zh-TW,zh;q=0.9,en;q=0.8'
 };
 
-function decodeHtml(str = '') {
+function unescapeAndDecode(str = '') {
   return str
     .replace(/\\u003d/gi, '=')
+    .replace(/\\x3d/gi, '=')
     .replace(/\\u0026/gi, '&')
+    .replace(/\\x26/gi, '&')
+    .replace(/\\u002f/gi, '/')
+    .replace(/\\x2f/gi, '/')
+    .replace(/\\\//g, '/')
     .replace(/&amp;/g, '&')
     .replace(/&quot;/g, '"')
     .replace(/&#39;|&apos;/g, "'")
@@ -23,7 +28,7 @@ function decodeHtml(str = '') {
 }
 
 function stripTags(html = '') {
-  return decodeHtml(html)
+  return unescapeAndDecode(html)
     .replace(/<script[\s\S]*?<\/script>/gi, ' ')
     .replace(/<style[\s\S]*?<\/style>/gi, ' ')
     .replace(/<[^>]+>/g, ' ')
@@ -32,7 +37,7 @@ function stripTags(html = '') {
 }
 
 function cleanGoogleUrl(rawUrl = '') {
-  let url = decodeHtml(rawUrl).trim();
+  let url = unescapeAndDecode(rawUrl).trim();
   if (!url) return '';
   if (url.startsWith('/')) url = `https://sites.google.com${url}`;
   if (url.includes('google.com/url?')) {
@@ -44,13 +49,54 @@ function cleanGoogleUrl(rawUrl = '') {
   return url;
 }
 
-function extractGoogleImages(decodedHtml, width = 1200) {
+function upgradeImageUrl(raw, width = 1280) {
+  if (/=w\d+/.test(raw)) return raw.replace(/=w\d+[^&"'\s)]*/, `=w${width}`);
+  if (/=s\d+/.test(raw)) return raw.replace(/=s\d+[^&"'\s)]*/, `=w${width}`);
+  return raw;
+}
+
+// 從首頁完整資料腳本中精準擷取 4 張不同輪播海報（排除頁首商標與 IG/Threads 小圖示）
+function extractHomepageCarouselUrls(decodedHtml) {
+  const regex = /https:\/\/lh[1-6]\.googleusercontent\.com\/[^\s"'<>\\)]+/g;
+  const candidates = [];
+  const seen = new Set();
+
+  for (const match of decodedHtml.matchAll(regex)) {
+    const raw = match[0];
+    const pos = match.index ?? 0;
+    if (/=[sw]([1-7]\d|80)(?:[^0-9]|$)/.test(raw)) continue;
+
+    const upgraded = upgradeImageUrl(raw, 1280);
+    const baseKey = upgraded.split('=')[0];
+    if (seen.has(baseKey)) continue;
+    seen.add(baseKey);
+
+    const nearby = decodedHtml.slice(Math.max(0, pos - 450), pos + raw.length + 450).toLowerCase();
+    if (
+      nearby.includes('instagram.com') ||
+      nearby.includes('threads.com') ||
+      nearby.includes('favicon')
+    ) {
+      continue;
+    }
+
+    candidates.push(upgraded);
+  }
+
+  // Google Sites 首頁第 1 張為網站頁首商標，第 2～5 張即為輪播區塊的 4 張海報
+  if (candidates.length >= 5) {
+    return candidates.slice(1, 5);
+  }
+  return candidates.slice(0, 4);
+}
+
+function extractGoogleImages(decodedHtml, width = 1000) {
   const seen = new Set();
   const list = [];
-  const matches = decodedHtml.match(/https:\/\/lh[3-6]\.googleusercontent\.com\/[^\s"'<>\\)]+/g) || [];
+  const matches = decodedHtml.match(/https:\/\/lh[1-6]\.googleusercontent\.com\/[^\s"'<>\\)]+/g) || [];
   for (const raw of matches) {
     if (/=[sw]([1-7]\d|80)(?:[^0-9]|$)/.test(raw)) continue;
-    const upgraded = /=w\d+/.test(raw) ? raw.replace(/=w\d+[^&"'\s)]*/, `=w${width}`) : raw;
+    const upgraded = upgradeImageUrl(raw, width);
     const baseKey = upgraded.split('=')[0];
     if (!seen.has(baseKey)) {
       seen.add(baseKey);
@@ -64,31 +110,33 @@ async function fetchHtml(url) {
   try {
     const res = await fetch(url, { headers: HEADERS, signal: AbortSignal.timeout(25000) });
     if (!res.ok) return '';
-    return decodeHtml(await res.text());
+    return unescapeAndDecode(await res.text());
   } catch (_) {
     return '';
   }
 }
 
 async function downloadImageToLocal(imgUrl, baseFilePath) {
-  try {
-    const res = await fetch(imgUrl, { headers: HEADERS, signal: AbortSignal.timeout(25000) });
-    if (!res.ok) return '';
-    const buf = Buffer.from(await res.arrayBuffer());
-    if (buf.length < 1024) return '';
+  const tryUrls = imgUrl.includes('=') ? [imgUrl, imgUrl.split('=')[0]] : [imgUrl];
+  for (const target of tryUrls) {
+    try {
+      const res = await fetch(target, { headers: HEADERS, signal: AbortSignal.timeout(25000) });
+      if (!res.ok) continue;
+      const buf = Buffer.from(await res.arrayBuffer());
+      if (buf.length < 1024) continue;
 
-    const ctype = (res.headers.get('content-type') || '').toLowerCase();
-    let ext = '.jpg';
-    if (ctype.includes('png')) ext = '.png';
-    else if (ctype.includes('webp')) ext = '.webp';
+      const ctype = (res.headers.get('content-type') || '').toLowerCase();
+      let ext = '.jpg';
+      if (ctype.includes('png')) ext = '.png';
+      else if (ctype.includes('webp')) ext = '.webp';
 
-    const fullPath = `${baseFilePath}${ext}`;
-    fs.mkdirSync(path.dirname(fullPath), { recursive: true });
-    fs.writeFileSync(fullPath, buf);
-    return `./${fullPath.replace(/\\/g, '/')}`;
-  } catch (_) {
-    return '';
+      const fullPath = `${baseFilePath}${ext}`;
+      fs.mkdirSync(path.dirname(fullPath), { recursive: true });
+      fs.writeFileSync(fullPath, buf);
+      return `./${fullPath.replace(/\\/g, '/')}`;
+    } catch (_) {}
   }
+  return '';
 }
 
 function getMainBodyHtml(html) {
@@ -181,12 +229,9 @@ async function main() {
     about: navMap['關於日麥'] || `${BASE_URL}日麥歷年新聞/關於日麥`
   };
 
-  // 2. 擷取首頁主內容區（生日一覽之前）的不同輪播圖片並下載至 data/
-  const mainHome = getMainBodyHtml(homeHtml);
-  const birthdayIdx = mainHome.indexOf('生日一覽');
-  const topHeroHtml = birthdayIdx !== -1 ? mainHome.slice(0, birthdayIdx) : mainHome;
-  const carouselUrls = extractGoogleImages(topHeroHtml, 1280);
-  console.log('Found carousel images:', carouselUrls.length);
+  // 2. 擷取 4 張不同輪播海報並下載儲存至 data/
+  const carouselUrls = extractHomepageCarouselUrls(homeHtml);
+  console.log('Extracted distinct carousel images:', carouselUrls.length, carouselUrls);
 
   const presetCaptions = [
     {
@@ -278,7 +323,7 @@ async function main() {
 
   fs.mkdirSync('data', { recursive: true });
   fs.writeFileSync('data/site-data.json', JSON.stringify(output, null, 2), 'utf-8');
-  console.log('Done! Slides:', slides.length, 'King items:', kingItems.length);
+  console.log('Done! Slides:', slides.map((s) => s.image));
 }
 
 main();
