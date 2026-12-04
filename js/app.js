@@ -6,7 +6,6 @@ document.addEventListener('DOMContentLoaded', () => {
   let slides = [...cfg.defaultSlides];
   let siteJson = null;
 
-  // 1. 綁定外部按鈕與社群連結
   const bindLinks = (links = {}) => {
     $('btnFormLink').href = links.form || cfg.links.supplementForm;
     $('btnSiteLink').href = cfg.links.officialSite;
@@ -19,7 +18,6 @@ document.addEventListener('DOMContentLoaded', () => {
   };
   bindLinks();
 
-  // 2. 網址清理與防破圖圖片產生器
   const cleanUrl = (raw = '') => {
     let url = raw.replace(/&amp;/g, '&').trim();
     if (url.startsWith('/')) url = `https://sites.google.com${url}`;
@@ -29,8 +27,8 @@ document.addEventListener('DOMContentLoaded', () => {
     return url;
   };
 
-  const normImg = (raw = '', w = 1000) => {
-    let url = cleanUrl(raw);
+  const normImg = (raw = '', w = 1200) => {
+    let url = cleanUrl(raw).replace(/[,;]+$/, '');
     if (url.startsWith('//')) url = `https:${url}`;
     if (!url.startsWith('http') && !url.startsWith('./')) return '';
     return url.includes('googleusercontent.com') ? url.replace(/=w\d+[^&"']*/, `=w${w}`) : url;
@@ -47,7 +45,7 @@ document.addEventListener('DOMContentLoaded', () => {
     img.onerror = () => {
       if (!triedProxy && src.startsWith('http')) {
         triedProxy = true;
-        img.src = `https://wsrv.nl/?url=${encodeURIComponent(src)}&w=1000&output=webp`;
+        img.src = `https://wsrv.nl/?url=${encodeURIComponent(src)}&w=1200&output=jpg`;
         return;
       }
       img.onerror = null;
@@ -58,11 +56,13 @@ document.addEventListener('DOMContentLoaded', () => {
     return img;
   };
 
-    // 3. 讀取 GitHub Actions 同步資料（永遠帶時間戳避免讀取到舊快取）
   const getSiteData = async (bust = false) => {
     if (siteJson && !bust) return siteJson;
     try {
-      const res = await fetch(`./data/site-data.json?t=${Date.now()}`, { signal: AbortSignal.timeout(6000) });
+      const res = await fetch(`./data/site-data.json?t=${Date.now()}`, {
+        cache: 'no-store',
+        signal: AbortSignal.timeout(6000)
+      });
       if (res.ok) {
         siteJson = await res.json();
         bindLinks(siteJson.links);
@@ -72,7 +72,7 @@ document.addEventListener('DOMContentLoaded', () => {
     return null;
   };
 
-  // 4. 首頁輪播控制（含最高螢幕更新率 rAF 阻尼滑動）
+  // 首頁輪播控制
   const track = $('carouselTrack');
   const dotsWrap = $('carouselDots');
   const capBox = document.querySelector('.carousel-caption-box');
@@ -131,7 +131,8 @@ document.addEventListener('DOMContentLoaded', () => {
     slides.forEach((s, i) => {
       const slide = document.createElement('div');
       slide.className = 'carousel-slide';
-      slide.appendChild(makeImg(s.image, s.title, i === 0));
+      const imgUrl = s.image.startsWith('./data/') ? `${s.image}?v=12` : s.image;
+      slide.appendChild(makeImg(imgUrl, s.title, i === 0));
       track.appendChild(slide);
 
       const dot = Object.assign(document.createElement('button'), {
@@ -157,23 +158,36 @@ document.addEventListener('DOMContentLoaded', () => {
     startAuto();
   }, { passive: true });
 
-  // 初始化首頁輪播（優先讀同步 JSON，備援即時抓取）
+  // 初始化首頁輪播：若同步檔已有非商標真圖直接顯示，否則即時從官方網站擷取 4 張海報
   updateCaption(0);
   (async () => {
     const data = await getSiteData();
-    if (data?.slides?.length) return renderCarousel(data.slides);
+    const hasRealSlides = data?.slides?.some((s) => s.image && !s.image.includes('日麥商標'));
+    if (hasRealSlides) return renderCarousel(data.slides);
+
     try {
-      const res = await fetch(`https://api.allorigins.win/raw?url=${encodeURIComponent(cfg.baseUrl)}`, { signal: AbortSignal.timeout(7000) });
-      const html = await res.text();
-      const imgs = [...new Set((html.match(/https:\/\/lh[3-6]\.googleusercontent\.com\/[^"'\\\s<>]+/g) || []).slice(1))]
-        .filter((u) => !/=[sw]([1-7]\d|80)(?:[^0-9]|$)/.test(u))
-        .map((u) => normImg(u, 1280));
-      if (imgs.length) return renderCarousel(cfg.defaultSlides.map((s, i) => ({ ...s, image: imgs[i % imgs.length] })));
+      const res = await fetch(`https://api.allorigins.win/raw?url=${encodeURIComponent(cfg.baseUrl)}`, { signal: AbortSignal.timeout(8000) });
+      const rawHtml = await res.text();
+      const decoded = rawHtml
+        .replace(/\\x([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
+        .replace(/\\u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
+        .replace(/\\\//g, '/');
+      const all = decoded.match(/https:\/\/lh[1-6]\.googleusercontent\.com\/[^\s"'<>\\)\]]+/g) || [];
+      const unique = [];
+      const seen = new Set();
+      for (const u of all) {
+        if (/=[sw]([1-8]\d|9\d)(?:$|[^0-9])/.test(u)) continue;
+        const key = u.split('=')[0];
+        if (!seen.has(key)) { seen.add(key); unique.push(normImg(u, 1280)); }
+      }
+      const posters = unique.length >= 5 ? unique.slice(1, 5) : unique.slice(0, 4);
+      if (posters.length) return renderCarousel(cfg.defaultSlides.map((s, i) => ({ ...s, image: posters[i % posters.length] })));
     } catch (_) {}
-    renderCarousel(cfg.defaultSlides);
+
+    renderCarousel(data?.slides || cfg.defaultSlides);
   })();
 
-  // 5. Google 日曆懶載入
+  // Google 日曆懶載入
   const calObs = new IntersectionObserver((entries, obs) => {
     entries.forEach((en) => {
       if (!en.isIntersecting) return;
@@ -188,7 +202,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }, { rootMargin: '200px' });
   document.querySelectorAll('.lazy-frame').forEach((el) => calObs.observe(el));
 
-  // 6. 新聞頁面（按月份分類 + 圖片與原文章超連結）
+  // 新聞頁面
   const newsTabs = document.querySelectorAll('.sub-tab');
   const monthBar = $('newsMonthBar');
   let activeNews = 'anime';
@@ -270,7 +284,7 @@ document.addEventListener('DOMContentLoaded', () => {
   newsTabs.forEach((b) => { b.onclick = () => loadNews(b.dataset.newsTab); });
   $('newsRefreshBtn').onclick = () => loadNews(activeNews, true);
 
-  // 7. 人氣王頁面（雙下拉選單 + 第二屆限定每日一首）
+  // 人氣王頁面
   const edSel = $('kingEditionSelect');
   const tpSel = $('kingTypeSelect');
 
@@ -326,7 +340,7 @@ document.addEventListener('DOMContentLoaded', () => {
   edSel.onchange = tpSel.onchange = renderKing;
   $('kingRefreshBtn').onclick = () => loadKing(true);
 
-  // 8. 底部導覽列切換與 Service Worker
+  // 底部導覽列
   const navBtns = document.querySelectorAll('.nav-item');
   const badges = { home: '首頁', news: '新聞', king: '人氣王' };
 
@@ -345,5 +359,5 @@ document.addEventListener('DOMContentLoaded', () => {
 
   navBtns.forEach((b) => { b.onclick = () => switchPage(b.dataset.target); });
   $('headerBackBtn').onclick = () => switchPage('home');
-  navigator.serviceWorker?.register('./sw.js?v=11').catch(() => {});
+  navigator.serviceWorker?.register('./sw.js?v=12').catch(() => {});
 });
