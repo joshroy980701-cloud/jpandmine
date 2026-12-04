@@ -1,11 +1,10 @@
 /**
  * 日麥共同娛樂 App 設定檔
- * 輪播圖片採用網路高速圖庫 CDN（支援自動 WebP 壓縮），日後可直接替換為任意網路圖片網址
  */
 window.JPMINE_CONFIG = {
   baseUrl: 'https://sites.google.com/view/jpandmine/',
 
-  // 1. 首頁網路圖片輪播（切換時下方文字同步更新）
+  // 1. 首頁網路圖片輪播（切換時下方說明文字同步更新）
   slides: [
     {
       tag: '聯名企劃',
