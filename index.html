@@ -6,19 +6,25 @@
   <meta name="theme-color" content="#FF77B7" />
   <meta name="description" content="日麥共同娛樂 — 動漫、J-POP、聲優生日與來台演唱會資訊整合平台" />
   <title>日麥共同娛樂 | JP &amp; Mine Entertainment</title>
-  <link rel="manifest" href="./manifest.json?v=3" />
+  <link rel="icon" href="./日麥商標.jpg" type="image/jpeg" />
+  <link rel="apple-touch-icon" href="./日麥商標.jpg" />
+  <link rel="manifest" href="./manifest.json?v=4" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/style.css?v=3" />
+  <link rel="stylesheet" href="./css/style.css?v=4" />
 </head>
 <body>
-  <!-- 固定頂部導覽列 -->
+  <!-- 固定頂部導覽列：左側改為「日麥商標.jpg」應用程式圖像 -->
   <header class="app-header">
-    <button id="headerBackBtn" class="header-brand pill-btn" aria-label="返回日麥共同娛樂首頁">
-      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
-      </svg>
+    <button id="headerBackBtn" class="header-brand pill-btn" aria-label="日麥共同娛樂首頁">
+      <img
+        src="./日麥商標.jpg"
+        alt="日麥商標"
+        class="brand-logo"
+        onerror="this.style.display='none'; this.nextElementSibling.style.display='grid';"
+      />
+      <span class="brand-logo-fallback" style="display:none;">日麥</span>
       <span class="brand-title">日麥共同娛樂</span>
     </button>
     <span id="headerStatusBadge" class="header-badge">首頁</span>
@@ -107,7 +113,7 @@
       </div>
     </section>
 
-    <!-- ==================== 頁面 2：新聞（三膠囊子分頁） ==================== -->
+    <!-- ==================== 頁面 2：新聞（三分類 + 按月份分類 + 網站同排版） ==================== -->
     <section id="view-news" class="page-view" aria-label="新聞">
       <div class="sub-tabs" role="tablist" aria-label="新聞分類分頁">
         <button class="sub-tab active pill-btn" role="tab" aria-selected="true" data-news-tab="anime">動漫</button>
@@ -123,13 +129,17 @@
             <a id="newsExternalOpen" class="reader-open-btn pill-btn" href="#" target="_blank" rel="noopener noreferrer">原網頁 ↗</a>
           </div>
         </div>
+
+        <!-- 月份快速篩選列 -->
+        <div id="newsMonthBar" class="month-filter-bar" aria-label="依月份篩選新聞"></div>
+
         <div id="reader-news-anime" class="reader-pane active"></div>
         <div id="reader-news-jpop" class="reader-pane"></div>
         <div id="reader-news-about" class="reader-pane"></div>
       </div>
     </section>
 
-    <!-- ==================== 頁面 3：人氣王（得獎名單） ==================== -->
+    <!-- ==================== 頁面 3：人氣王（頂端雙下拉選單 + 網站同排版） ==================== -->
     <section id="view-king" class="page-view" aria-label="人氣王">
       <div class="reader-shell">
         <div class="reader-toolbar">
@@ -139,6 +149,29 @@
             <a id="kingExternalOpen" class="reader-open-btn pill-btn" href="#" target="_blank" rel="noopener noreferrer">原網頁 ↗</a>
           </div>
         </div>
+
+        <!-- 頂端雙下拉選單：1. 依屆數  2. 依人氣王類型 -->
+        <div class="king-filter-bar">
+          <div class="select-pill-wrap">
+            <label for="kingEditionSelect" class="sr-only">依屆數篩選</label>
+            <select id="kingEditionSelect" class="pill-select" aria-label="依屆數篩選">
+              <option value="ALL">📅 全部屆數</option>
+              <option value="第二屆">🏆 第二屆日麥盃</option>
+              <option value="第一屆">🏅 第一屆日麥盃</option>
+            </select>
+          </div>
+
+          <div class="select-pill-wrap">
+            <label for="kingTypeSelect" class="sr-only">依人氣王類型篩選</label>
+            <select id="kingTypeSelect" class="pill-select" aria-label="依人氣王類型篩選">
+              <option value="ALL">✨ 全部人氣王類型</option>
+              <option value="J-POP">🟦 J-POP 藝人</option>
+              <option value="動漫角色">🟨 動漫角色</option>
+              <option value="聲優">🟪 聲優</option>
+            </select>
+          </div>
+        </div>
+
         <div id="reader-king-list" class="reader-pane active"></div>
       </div>
     </section>
@@ -168,7 +201,7 @@
     </button>
   </nav>
 
-  <script src="./js/config.js?v=3"></script>
-  <script src="./js/app.js?v=3" defer></script>
+  <script src="./js/config.js?v=4"></script>
+  <script src="./js/app.js?v=4" defer></script>
 </body>
 </html>
