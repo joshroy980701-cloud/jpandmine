@@ -22,7 +22,9 @@ document.addEventListener('DOMContentLoaded', () => {
     let url = raw.replace(/&amp;/g, '&').trim();
     if (url.startsWith('/')) url = `https://sites.google.com${url}`;
     if (url.includes('google.com/url?')) {
-      try { url = new URL(url).searchParams.get('q') || url; } catch (_) {}
+      try {
+        url = new URL(url).searchParams.get('q') || url;
+      } catch (_) {}
     }
     return url;
   };
@@ -37,7 +39,10 @@ document.addEventListener('DOMContentLoaded', () => {
   const makeImg = (raw, alt, eager = false) => {
     const src = normImg(raw) || cfg.fallbackLogo;
     const img = Object.assign(document.createElement('img'), {
-      src, alt: alt || '日麥共同娛樂', loading: eager ? 'eager' : 'lazy', referrerPolicy: 'no-referrer'
+      src,
+      alt: alt || '日麥共同娛樂',
+      loading: eager ? 'eager' : 'lazy',
+      referrerPolicy: 'no-referrer'
     });
     if (src === cfg.fallbackLogo) img.classList.add('is-fallback-logo');
 
@@ -51,7 +56,10 @@ document.addEventListener('DOMContentLoaded', () => {
       img.onerror = null;
       const box = img.closest('.news-media-thumb, .king-award-thumb');
       if (box) box.style.display = 'none';
-      else { img.src = cfg.fallbackLogo; img.classList.add('is-fallback-logo'); }
+      else {
+        img.src = cfg.fallbackLogo;
+        img.classList.add('is-fallback-logo');
+      }
     };
     return img;
   };
@@ -72,11 +80,15 @@ document.addEventListener('DOMContentLoaded', () => {
     return null;
   };
 
-  // 首頁輪播控制
+  // ==================== 首頁輪播控制 ====================
   const track = $('carouselTrack');
   const dotsWrap = $('carouselDots');
   const capBox = document.querySelector('.carousel-caption-box');
-  let curIdx = 0, curPct = 0, tgtPct = 0, rafId = null, autoTimer = null;
+  let curIdx = 0;
+  let curPct = 0;
+  let tgtPct = 0;
+  let rafId = null;
+  let autoTimer = null;
 
   const updateCaption = (i) => {
     const item = slides[i] || slides[0];
@@ -131,7 +143,7 @@ document.addEventListener('DOMContentLoaded', () => {
     slides.forEach((s, i) => {
       const slide = document.createElement('div');
       slide.className = 'carousel-slide';
-            const imgUrl = s.image.startsWith('./data/') ? `${s.image}?v=15` : s.image;
+      const imgUrl = s.image.startsWith('./data/') ? `${s.image}?v=16` : s.image;
       slide.appendChild(makeImg(imgUrl, s.title, i === 0));
       track.appendChild(slide);
 
@@ -151,58 +163,55 @@ document.addEventListener('DOMContentLoaded', () => {
 
   let touchX = 0;
   const vp = $('carouselViewport');
-  vp.addEventListener('touchstart', (e) => { touchX = e.changedTouches[0].screenX; clearInterval(autoTimer); }, { passive: true });
-  vp.addEventListener('touchend', (e) => {
-    const dx = touchX - e.changedTouches[0].screenX;
-    if (Math.abs(dx) > 36) goTo(dx > 0 ? curIdx + 1 : curIdx - 1);
-    startAuto();
-  }, { passive: true });
+  vp.addEventListener(
+    'touchstart',
+    (e) => {
+      touchX = e.changedTouches[0].screenX;
+      clearInterval(autoTimer);
+    },
+    { passive: true }
+  );
+  vp.addEventListener(
+    'touchend',
+    (e) => {
+      const dx = touchX - e.changedTouches[0].screenX;
+      if (Math.abs(dx) > 36) goTo(dx > 0 ? curIdx + 1 : curIdx - 1);
+      startAuto();
+    },
+    { passive: true }
+  );
 
-  // 初始化首頁輪播：若同步檔已有非商標真圖直接顯示，否則即時從官方網站擷取 4 張海報
+  // 嚴格依文章編號 1～4 一對一載入 ./data/slide-1.jpg ～ ./data/slide-4.jpg
   updateCaption(0);
   (async () => {
     const data = await getSiteData();
-    const hasRealSlides = data?.slides?.some((s) => s.image && !s.image.includes('日麥商標'));
-    if (hasRealSlides) return renderCarousel(data.slides);
-
-    try {
-      const res = await fetch(`https://api.allorigins.win/raw?url=${encodeURIComponent(cfg.baseUrl)}`, { signal: AbortSignal.timeout(8000) });
-      const rawHtml = await res.text();
-      const decoded = rawHtml
-        .replace(/\\x([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
-        .replace(/\\u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
-        .replace(/\\\//g, '/');
-      const all = decoded.match(/https:\/\/lh[1-6]\.googleusercontent\.com\/[^\s"'<>\\)\]]+/g) || [];
-      const unique = [];
-      const seen = new Set();
-      for (const u of all) {
-        if (/=[sw]([1-8]\d|9\d)(?:$|[^0-9])/.test(u)) continue;
-        const key = u.split('=')[0];
-        if (!seen.has(key)) { seen.add(key); unique.push(normImg(u, 1280)); }
-      }
-      const posters = unique.length >= 5 ? unique.slice(1, 5) : unique.slice(0, 4);
-      if (posters.length) return renderCarousel(cfg.defaultSlides.map((s, i) => ({ ...s, image: posters[i % posters.length] })));
-    } catch (_) {}
-
-    renderCarousel(data?.slides || cfg.defaultSlides);
+    if (data?.slides?.length) {
+      return renderCarousel(data.slides);
+    }
+    renderCarousel(cfg.defaultSlides);
   })();
 
-  // Google 日曆懶載入
-  const calObs = new IntersectionObserver((entries, obs) => {
-    entries.forEach((en) => {
-      if (!en.isIntersecting) return;
-      const box = en.target;
-      const iframe = Object.assign(document.createElement('iframe'), {
-        src: cfg.calendars[box.dataset.calendarKey], title: box.dataset.title, loading: 'lazy'
+  // ==================== Google 日曆懶載入 ====================
+  const calObs = new IntersectionObserver(
+    (entries, obs) => {
+      entries.forEach((en) => {
+        if (!en.isIntersecting) return;
+        const box = en.target;
+        const iframe = Object.assign(document.createElement('iframe'), {
+          src: cfg.calendars[box.dataset.calendarKey],
+          title: box.dataset.title,
+          loading: 'lazy'
+        });
+        iframe.onload = () => box.querySelector('.skeleton-loader')?.remove();
+        box.appendChild(iframe);
+        obs.unobserve(box);
       });
-      iframe.onload = () => box.querySelector('.skeleton-loader')?.remove();
-      box.appendChild(iframe);
-      obs.unobserve(box);
-    });
-  }, { rootMargin: '200px' });
+    },
+    { rootMargin: '200px' }
+  );
   document.querySelectorAll('.lazy-frame').forEach((el) => calObs.observe(el));
 
-  // 新聞頁面
+  // ==================== 新聞頁面 ====================
   const newsTabs = document.querySelectorAll('.sub-tab');
   const monthBar = $('newsMonthBar');
   let activeNews = 'anime';
@@ -281,10 +290,12 @@ document.addEventListener('DOMContentLoaded', () => {
     renderNews(key);
   };
 
-  newsTabs.forEach((b) => { b.onclick = () => loadNews(b.dataset.newsTab); });
+  newsTabs.forEach((b) => {
+    b.onclick = () => loadNews(b.dataset.newsTab);
+  });
   $('newsRefreshBtn').onclick = () => loadNews(activeNews, true);
 
-  // 人氣王頁面
+  // ==================== 人氣王頁面 ====================
   const edSel = $('kingEditionSelect');
   const tpSel = $('kingTypeSelect');
 
@@ -297,9 +308,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     const pane = $('reader-king-list');
-    const list = kingItems.filter((it) =>
-      (edSel.value === 'ALL' || it.edition === edSel.value) &&
-      (tpSel.value === 'ALL' || it.kingType === tpSel.value)
+    const list = kingItems.filter(
+      (it) =>
+        (edSel.value === 'ALL' || it.edition === edSel.value) &&
+        (tpSel.value === 'ALL' || it.kingType === tpSel.value)
     );
 
     if (!list.length) {
@@ -340,7 +352,7 @@ document.addEventListener('DOMContentLoaded', () => {
   edSel.onchange = tpSel.onchange = renderKing;
   $('kingRefreshBtn').onclick = () => loadKing(true);
 
-  // 底部導覽列
+  // ==================== 底部導覽列 ====================
   const navBtns = document.querySelectorAll('.nav-item');
   const badges = { home: '首頁', news: '新聞', king: '人氣王' };
 
@@ -357,7 +369,9 @@ document.addEventListener('DOMContentLoaded', () => {
     if (target === 'king') loadKing();
   };
 
-  navBtns.forEach((b) => { b.onclick = () => switchPage(b.dataset.target); });
+  navBtns.forEach((b) => {
+    b.onclick = () => switchPage(b.dataset.target);
+  });
   $('headerBackBtn').onclick = () => switchPage('home');
-  navigator.serviceWorker?.register('./sw.js?v=14').catch(() => {});
+  navigator.serviceWorker?.register('./sw.js?v=16').catch(() => {});
 });
