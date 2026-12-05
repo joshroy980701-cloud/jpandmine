@@ -1,53 +1,48 @@
-/**
- * 日麥共同娛樂 App 設定檔
- */
 window.JPMINE_CONFIG = {
   baseUrl: 'https://sites.google.com/view/jpandmine/',
   fallbackLogo: './日麥商標.jpg',
-
-  // 首頁輪播對應文案（圖片會自動從官方網站首頁輪播區塊抓取 4 張不同海報套入）
+  links: {
+    officialSite: 'https://sites.google.com/view/jpandmine/',
+    supplementForm: 'https://sites.google.com/view/jpandmine/%E8%A1%A8%E5%96%AE%E5%8D%80',
+    instagram: 'https://www.instagram.com/jpandmine?igsh=MXpudjd5azcxNmI1',
+    threads: 'https://www.threads.com/@jpandmine'
+  },
+  calendars: {
+    birthdayCalendarUrl:
+      'https://calendar.google.com/calendar/embed?src=08876d5336381cf5cd414712ee303c6df1d31161e26293d3f83f62c7be8fa647%40group.calendar.google.com&ctz=Asia%2FTaipei&showTitle=0&showPrint=0&showCalendars=0&showTz=0',
+    concertCalendarUrl:
+      'https://calendar.google.com/calendar/embed?src=7b0586d6d268c652580e16d73c1735455d18e35001637e728b40f17b249e05f8%40group.calendar.google.com&ctz=Asia%2FTaipei&showTitle=0&showPrint=0&showCalendars=0&showTz=0'
+  },
   defaultSlides: [
     {
+      order: 1,
       tag: '聯名企劃',
       title: '日麥共同娛樂×動漫角推推 合作決定',
       description: '跨界連動企劃正式啟動！鎖定最新動漫角色推薦與專屬社群活動。',
       image: './日麥商標.jpg'
     },
     {
+      order: 2,
       tag: '角色登場',
       title: '日麥共同娛樂之象徵人物「日麥霸道總裁」誕生',
       description: '官方代表角色正式亮相，未來將於各項活動與社群企劃中與大家見面！',
       image: './日麥商標.jpg'
     },
     {
+      order: 3,
       tag: '人氣票選',
       title: '第二屆日麥盃人氣王進行中',
       description: '為你喜愛的角色與藝人應援！隨時前往「人氣王」分頁追蹤最新戰況與得獎名單。',
       image: './日麥商標.jpg'
     },
     {
+      order: 4,
       tag: '品牌升級',
       title: '商標已換新',
       description: '全新視覺識別系統上線，持續帶來更豐富的 J-POP 與動漫情報。',
       image: './日麥商標.jpg'
     }
   ],
-
-  // 雙 Google 日曆嵌入網址
-  calendars: {
-    birthdayCalendarUrl: 'https://calendar.google.com/calendar/embed?color=%239fe1e7&src=kashin0701@gmail.com&ctz=Asia/Taipei&showTitle=0&showPrint=0&showCalendars=0',
-    concertCalendarUrl: 'https://calendar.google.com/calendar/embed?color=%239fe1e7&src=jpandmine@gmail.com&ctz=Asia/Taipei&showTitle=0&showPrint=0&showCalendars=0'
-  },
-
-  // 按鈕與社群連結
-  links: {
-    supplementForm: 'https://sites.google.com/view/jpandmine/%E8%A1%A8%E5%96%AE%E5%8D%80',
-    officialSite: 'https://sites.google.com/view/jpandmine/',
-    instagram: 'https://www.instagram.com/jpandmine',
-    threads: 'https://www.threads.com/@jpandmine'
-  },
-
-  // 新聞 3 頁 + 人氣王 1 頁來源網址
   pages: {
     news: {
       anime: {
@@ -64,7 +59,7 @@ window.JPMINE_CONFIG = {
       }
     },
     king: {
-      label: '🏆 日麥盃人氣王 — 得獎名單',
+      label: '日麥盃人氣王 — 得獎名單',
       url: 'https://sites.google.com/view/jpandmine/%E6%97%A5%E9%BA%A5%E7%9B%83%E4%BA%BA%E6%B0%A3%E7%8E%8B/%E5%BE%97%E7%8D%8E%E5%90%8D%E5%96%AE'
     }
   }
