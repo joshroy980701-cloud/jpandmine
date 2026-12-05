@@ -1,38 +1,21 @@
-import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
-import {
-  getFirestore, collection, getDocs, query, orderBy
-} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
-import { firebaseConfig, isFirebaseConfigured } from './firebase-config.js?v=18';
-
 document.addEventListener('DOMContentLoaded', () => {
   const cfg = window.JPMINE_CONFIG;
   const $ = (id) => document.getElementById(id);
+  const OVERRIDE_KEY = 'jpmine_admin_override_v18';
+  const SESSION_KEY = 'jpmine_admin_session_v18';
+  const GH_CFG_KEY = 'jpmine_admin_gh_cfg_v18';
+
   const newsCache = new Map();
   let kingItems = [];
   let slides = [...cfg.defaultSlides];
-  let fallbackJson = null;
-
-  // 初始化 Firebase Firestore（若尚未填入設定則自動降級使用本地備援）
-  let db = null;
-  if (isFirebaseConfigured) {
-    try {
-      const fbApp = initializeApp(firebaseConfig);
-      db = getFirestore(fbApp);
-    } catch (err) {
-      console.warn('Firebase init skipped:', err);
-    }
-  }
-
-  const bindLinks = (links = {}) => {
-    $('btnFormLink').href = links.form || cfg.links.supplementForm;
-    $('btnSiteLink').href = cfg.links.officialSite;
-    $('btnInstagram').href = cfg.links.instagram;
-    $('btnThreads').href = cfg.links.threads;
-  };
-  bindLinks();
+  let siteJson = null;
+  let isAdmin = false;
+  let currentAdminUser = null;
+  let draftData = null;
+  let dataBust = Date.now();
 
   const cleanUrl = (raw = '') => {
-    let url = (raw || '').replace(/&amp;/g, '&').trim();
+    let url = raw.replace(/&amp;/g, '&').trim();
     if (url.startsWith('/')) url = `https://sites.google.com${url}`;
     if (url.includes('google.com/url?')) {
       try {
@@ -42,22 +25,51 @@ document.addEventListener('DOMContentLoaded', () => {
     return url;
   };
 
+  const normImg = (raw = '', w = 1200) => {
+    if (!raw) return '';
+    if (raw.startsWith('data:image/')) return raw;
+    let url = cleanUrl(raw).replace(/[,;]+$/, '');
+    if (url.startsWith('//')) url = `https:${url}`;
+    if (!url.startsWith('http') && !url.startsWith('./')) return '';
+    return url.includes('googleusercontent.com') ? url.replace(/=w\d+[^&"']*/, `=w${w}`) : url;
+  };
+
+  const bindLinks = (links = {}) => {
+    $('btnFormLink').href = links.form || cfg.links.supplementForm;
+    $('btnSiteLink').href = links.officialSite || cfg.links.officialSite;
+    $('btnInstagram').href = links.instagram || cfg.links.instagram;
+    $('btnThreads').href = links.threads || cfg.links.threads;
+    if (links.anime) cfg.pages.news.anime.url = links.anime;
+    if (links.jpop) cfg.pages.news.jpop.url = links.jpop;
+    if (links.about) cfg.pages.news.about.url = links.about;
+    if (links.king) cfg.pages.king.url = links.king;
+  };
+  bindLinks();
+
   const makeImg = (raw, alt, eager = false) => {
-    const src = (raw || '').trim() || cfg.fallbackLogo;
+    let src = normImg(raw) || cfg.fallbackLogo;
+    if (src.startsWith('./data/')) {
+      src = `${src}?v=18&t=${dataBust}`;
+    }
     const img = Object.assign(document.createElement('img'), {
       src,
       alt: alt || '日麥共同娛樂',
       loading: eager ? 'eager' : 'lazy',
       referrerPolicy: 'no-referrer'
     });
-    if (src === cfg.fallbackLogo) img.classList.add('is-fallback-logo');
+    if (src.includes('日麥商標.jpg')) img.classList.add('is-fallback-logo');
 
+    let triedProxy = false;
     img.onerror = () => {
+      if (!triedProxy && src.startsWith('http')) {
+        triedProxy = true;
+        img.src = `https://wsrv.nl/?url=${encodeURIComponent(src)}&w=1200&output=jpg`;
+        return;
+      }
       img.onerror = null;
       const box = img.closest('.news-media-thumb, .king-award-thumb');
-      if (box) {
-        box.style.display = 'none';
-      } else {
+      if (box) box.style.display = 'none';
+      else {
         img.src = cfg.fallbackLogo;
         img.classList.add('is-fallback-logo');
       }
@@ -65,16 +77,163 @@ document.addEventListener('DOMContentLoaded', () => {
     return img;
   };
 
-  const getFallbackData = async () => {
-    if (fallbackJson) return fallbackJson;
+  const getLocalOverride = () => {
     try {
-      const res = await fetch(`./data/site-data.json?t=${Date.now()}`, { cache: 'no-store' });
-      if (res.ok) fallbackJson = await res.json();
-    } catch (_) {}
-    return fallbackJson;
+      const raw = localStorage.getItem(OVERRIDE_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch (_) {
+      return null;
+    }
   };
 
-  // ==================== 首頁輪播（編號 1～4 嚴格一對一對應） ====================
+  const getSiteData = async (bust = false) => {
+    const localOv = getLocalOverride();
+    if (localOv && !bust) {
+      siteJson = localOv;
+      bindLinks(siteJson.links);
+      return siteJson;
+    }
+    if (siteJson && !bust) return siteJson;
+    try {
+      const res = await fetch(`./data/site-data.json?t=${Date.now()}`, {
+        cache: 'no-store',
+        signal: AbortSignal.timeout(6000)
+      });
+      if (res.ok) {
+        const remote = await res.json();
+        siteJson = localOv ? { ...remote, ...localOv } : remote;
+        bindLinks(siteJson.links);
+        return siteJson;
+      }
+    } catch (_) {}
+    if (localOv) {
+      siteJson = localOv;
+      bindLinks(siteJson.links);
+    }
+    return siteJson;
+  };
+
+  // ==================== Google 帳號驗證與管理員模式狀態 ====================
+  const decodeJwtPayload = (token) => {
+    const base64Url = token.split('.')[1];
+    const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+    const jsonStr = decodeURIComponent(
+      atob(base64)
+        .split('')
+        .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+        .join('')
+    );
+    return JSON.parse(jsonStr);
+  };
+
+  const applyAdminUiState = () => {
+    const btn = $('adminTriggerBtn');
+    const icon = $('adminTriggerIcon');
+    const txt = $('adminTriggerText');
+    const quickBtns = [$('adminQuickCarouselBtn'), $('adminQuickNewsBtn'), $('adminQuickKingBtn')];
+
+    if (isAdmin && currentAdminUser) {
+      btn.classList.add('is-admin');
+      icon.textContent = '👑';
+      txt.textContent = '管理員';
+      $('adminAccountDisplay').textContent = `已驗證管理員：${currentAdminUser.email}`;
+      quickBtns.forEach((el) => el && (el.style.display = 'inline-flex'));
+    } else {
+      btn.classList.remove('is-admin');
+      icon.textContent = '🔐';
+      txt.textContent = '登入';
+      quickBtns.forEach((el) => el && (el.style.display = 'none'));
+    }
+  };
+
+  const verifyGoogleUser = (profile) => {
+    const targetEmail = (cfg.admin?.email || '').trim().toLowerCase();
+    const userEmail = (profile?.email || '').trim().toLowerCase();
+
+    if (profile?.email_verified && targetEmail && userEmail === targetEmail) {
+      isAdmin = true;
+      currentAdminUser = { email: profile.email, name: profile.name || '管理員' };
+      localStorage.setItem(SESSION_KEY, JSON.stringify(currentAdminUser));
+      applyAdminUiState();
+      $('adminLoginModal').style.display = 'none';
+      return true;
+    }
+
+    isAdmin = false;
+    currentAdminUser = null;
+    localStorage.removeItem(SESSION_KEY);
+    applyAdminUiState();
+
+    const msgBox = $('loginStatusMsg');
+    msgBox.style.display = 'block';
+    msgBox.textContent = `❌ 帳號「${profile?.email || '未知'}」非指定管理員帳號，無法開啟管理員模式。`;
+    $('adminSignOutBtn').style.display = 'inline-flex';
+    return false;
+  };
+
+  const logoutAdmin = () => {
+    isAdmin = false;
+    currentAdminUser = null;
+    localStorage.removeItem(SESSION_KEY);
+    if (window.google?.accounts?.id) {
+      window.google.accounts.id.disableAutoSelect();
+    }
+    applyAdminUiState();
+    $('adminEditorModal').style.display = 'none';
+    $('adminLoginModal').style.display = 'none';
+  };
+
+  // 還原既有管理員登入狀態
+  try {
+    const savedSession = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
+    if (savedSession?.email && savedSession.email.toLowerCase() === (cfg.admin?.email || '').trim().toLowerCase()) {
+      isAdmin = true;
+      currentAdminUser = savedSession;
+    }
+  } catch (_) {}
+  applyAdminUiState();
+
+  const initGoogleSignInButton = () => {
+    const clientId = (cfg.admin?.googleClientId || '').trim();
+    const msgBox = $('loginStatusMsg');
+    const container = $('googleSignInBtnContainer');
+
+    if (!clientId || clientId.includes('你的GOOGLE_CLIENT_ID')) {
+      msgBox.style.display = 'block';
+      msgBox.innerHTML =
+        '尚未設定 Google Client ID。請先至 Google Cloud Console 建立 OAuth 用戶端 ID，並填入 <code>js/config.js</code> 的 <code>admin.googleClientId</code> 與 <code>admin.email</code>。';
+      return;
+    }
+
+    if (!window.google?.accounts?.id) {
+      msgBox.style.display = 'block';
+      msgBox.textContent = '正在載入 Google 登入元件，請稍候 2 秒再試...';
+      setTimeout(initGoogleSignInButton, 1200);
+      return;
+    }
+
+    msgBox.style.display = 'none';
+    container.innerHTML = '';
+    window.google.accounts.id.initialize({
+      client_id: clientId,
+      callback: (response) => {
+        if (!response?.credential) return;
+        const payload = decodeJwtPayload(response.credential);
+        if (verifyGoogleUser(payload)) {
+          openAdminEditor('slides');
+        }
+      }
+    });
+    window.google.accounts.id.renderButton(container, {
+      theme: 'outline',
+      size: 'large',
+      shape: 'pill',
+      text: 'signin_with',
+      width: 260
+    });
+  };
+
+  // ==================== 首頁輪播控制 ====================
   const track = $('carouselTrack');
   const dotsWrap = $('carouselDots');
   const capBox = document.querySelector('.carousel-caption-box');
@@ -163,56 +322,29 @@ document.addEventListener('DOMContentLoaded', () => {
     startAuto();
   }, { passive: true });
 
-  // 從 Firebase Firestore 讀取編號 1～4 的輪播資料
   updateCaption(0);
   (async () => {
-    if (db) {
-      try {
-        const snap = await getDocs(query(collection(db, 'carousel'), orderBy('order', 'asc')));
-        if (!snap.empty) {
-          const orderedMap = new Map();
-          snap.forEach((docSnap) => {
-            const d = docSnap.data();
-            orderedMap.set(Number(d.order), d);
-          });
-          // 嚴格依編號 1 -> 2 -> 3 -> 4 組合
-          const merged = [1, 2, 3, 4].map((num) => {
-            const fbItem = orderedMap.get(num);
-            const defItem = cfg.defaultSlides[num - 1];
-            return fbItem ? { ...defItem, ...fbItem, order: num } : defItem;
-          });
-          return renderCarousel(merged);
-        }
-      } catch (err) {
-        console.warn('Firestore carousel read error:', err);
-      }
-    }
-
-    const localData = await getFallbackData();
-    renderCarousel(localData?.slides?.length ? localData.slides : cfg.defaultSlides);
+    const data = await getSiteData();
+    if (data?.slides?.length) return renderCarousel(data.slides);
+    renderCarousel(cfg.defaultSlides);
   })();
 
   // ==================== Google 日曆懶載入 ====================
-  const calObs = new IntersectionObserver(
-    (entries, obs) => {
-      entries.forEach((en) => {
-        if (!en.isIntersecting) return;
-        const box = en.target;
-        const iframe = Object.assign(document.createElement('iframe'), {
-          src: cfg.calendars[box.dataset.calendarKey],
-          title: box.dataset.title,
-          loading: 'lazy'
-        });
-        iframe.onload = () => box.querySelector('.skeleton-loader')?.remove();
-        box.appendChild(iframe);
-        obs.unobserve(box);
+  const calObs = new IntersectionObserver((entries, obs) => {
+    entries.forEach((en) => {
+      if (!en.isIntersecting) return;
+      const box = en.target;
+      const iframe = Object.assign(document.createElement('iframe'), {
+        src: cfg.calendars[box.dataset.calendarKey], title: box.dataset.title, loading: 'lazy'
       });
-    },
-    { rootMargin: '200px' }
-  );
+      iframe.onload = () => box.querySelector('.skeleton-loader')?.remove();
+      box.appendChild(iframe);
+      obs.unobserve(box);
+    });
+  }, { rootMargin: '200px' });
   document.querySelectorAll('.lazy-frame').forEach((el) => calObs.observe(el));
 
-  // ==================== 新聞頁面（讀取 Firestore news 集合） ====================
+  // ==================== 新聞頁面 ====================
   const newsTabs = document.querySelectorAll('.sub-tab');
   const monthBar = $('newsMonthBar');
   let activeNews = 'anime';
@@ -224,11 +356,11 @@ document.addEventListener('DOMContentLoaded', () => {
     monthBar.innerHTML = '';
 
     if (!items.length) {
-      pane.innerHTML = `<div class="empty-state-card"><p>目前尚未新增此分類文章，可至後台發布或前往官方原網頁查看。</p><a class="fallback-cta-btn pill-btn" href="${fallbackUrl}" target="_blank" rel="noopener noreferrer">前往原網頁 ↗</a></div>`;
+      pane.innerHTML = `<div class="empty-state-card"><p>尚未同步到此分類文章，可直接前往官方原網頁查看。</p><a class="fallback-cta-btn pill-btn" href="${fallbackUrl}" target="_blank" rel="noopener noreferrer">前往原網頁 ↗</a></div>`;
       return;
     }
 
-    const months = [...new Set(items.map((it) => it.month || '最新情報'))];
+    const months = [...new Set(items.map((it) => it.month))];
     if (key !== 'about') {
       ['ALL', ...months].forEach((m) => {
         const btn = Object.assign(document.createElement('button'), {
@@ -242,7 +374,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     pane.innerHTML = '';
     (selMonth === 'ALL' ? months : [selMonth]).forEach((m) => {
-      const list = items.filter((it) => (it.month || '最新情報') === m);
+      const list = items.filter((it) => it.month === m);
       if (!list.length) return;
       const sec = document.createElement('section');
       sec.className = 'month-section';
@@ -263,8 +395,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         const body = document.createElement('div');
         body.className = 'news-media-body';
-        const linkHref = cleanUrl(it.link) || fallbackUrl;
-        body.innerHTML = `<h3 class="news-media-title">${it.title}</h3>${it.text ? `<p class="news-media-text">${it.text}</p>` : ''}<a class="news-media-link pill-btn" href="${linkHref}" target="_blank" rel="noopener noreferrer">查看文章來源 ↗</a>`;
+        body.innerHTML = `<h3 class="news-media-title">${it.title}</h3>${it.text ? `<p class="news-media-text">${it.text}</p>` : ''}<a class="news-media-link pill-btn" href="${cleanUrl(it.link) || fallbackUrl}" target="_blank" rel="noopener noreferrer">查看文章來源 ↗</a>`;
         card.appendChild(body);
         grid.appendChild(card);
       });
@@ -287,33 +418,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (newsCache.has(key) && !force) return renderNews(key);
     $(`reader-news-${key}`).innerHTML = `<div class="skeleton-loader"><span>正在載入「${info.label}」...</span></div>`;
-
-    let fetched = [];
-    if (db) {
-      try {
-        const snap = await getDocs(query(collection(db, 'news'), orderBy('createdAt', 'desc')));
-        snap.forEach((d) => {
-          const data = d.data();
-          if (data.category === key) fetched.push(data);
-        });
-      } catch (err) {
-        console.warn('Firestore news read error:', err);
-      }
-    }
-
-    if (!fetched.length) {
-      const localData = await getFallbackData();
-      fetched = localData?.news?.[key] || [];
-    }
-
-    newsCache.set(key, fetched);
+    const data = await getSiteData(force);
+    newsCache.set(key, data?.news?.[key] || []);
     renderNews(key);
   };
 
   newsTabs.forEach((b) => { b.onclick = () => loadNews(b.dataset.newsTab); });
   $('newsRefreshBtn').onclick = () => loadNews(activeNews, true);
 
-  // ==================== 人氣王頁面（讀取 Firestore king 集合） ====================
+  // ==================== 人氣王頁面 ====================
   const edSel = $('kingEditionSelect');
   const tpSel = $('kingTypeSelect');
 
@@ -326,10 +439,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     const pane = $('reader-king-list');
-    const list = kingItems.filter(
-      (it) =>
-        (edSel.value === 'ALL' || it.edition === edSel.value) &&
-        (tpSel.value === 'ALL' || it.kingType === tpSel.value)
+    const list = kingItems.filter((it) =>
+      (edSel.value === 'ALL' || it.edition === edSel.value) &&
+      (tpSel.value === 'ALL' || it.kingType === tpSel.value)
     );
 
     if (!list.length) {
@@ -362,28 +474,488 @@ document.addEventListener('DOMContentLoaded', () => {
     $('kingExternalOpen').href = cfg.pages.king.url;
     if (kingItems.length && !force) return renderKing();
     $('reader-king-list').innerHTML = `<div class="skeleton-loader"><span>正在載入得獎名單...</span></div>`;
-
-    let fetched = [];
-    if (db) {
-      try {
-        const snap = await getDocs(query(collection(db, 'king'), orderBy('createdAt', 'desc')));
-        snap.forEach((d) => fetched.push(d.data()));
-      } catch (err) {
-        console.warn('Firestore king read error:', err);
-      }
-    }
-
-    if (!fetched.length) {
-      const localData = await getFallbackData();
-      fetched = localData?.king || [];
-    }
-
-    kingItems = fetched;
+    const data = await getSiteData(force);
+    kingItems = data?.king || [];
     renderKing();
   };
 
   edSel.onchange = tpSel.onchange = renderKing;
   $('kingRefreshBtn').onclick = () => loadKing(true);
+
+  // ==================== 管理員編輯器邏輯 ====================
+  const compressImageFile = (file, maxWidth = 1280, quality = 0.86) =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const scale = Math.min(1, maxWidth / img.width);
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL('image/jpeg', quality));
+        };
+        img.onerror = reject;
+        img.src = reader.result;
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+
+  const renderAdminSlidesForm = () => {
+    const wrap = $('admin-pane-slides');
+    wrap.innerHTML = '';
+    draftData.slides.forEach((s, idx) => {
+      const card = document.createElement('div');
+      card.className = 'admin-item-card';
+      const previewSrc = s.image.startsWith('./data/') ? `${s.image}?v=18&t=${dataBust}` : s.image;
+
+      card.innerHTML = `
+        <div class="admin-item-head">
+          <strong class="admin-card-heading">第 ${idx + 1} 則輪播（固定對應第 ${idx + 1} 張圖）</strong>
+        </div>
+        <div class="admin-img-row">
+          <img class="admin-preview-img" src="${previewSrc}" alt="預覽 ${idx + 1}" onerror="this.src='./日麥商標.jpg'" />
+          <label class="admin-upload-btn pill-btn">
+            📷 上傳新圖片
+            <input type="file" accept="image/*" hidden data-slide-file="${idx}" />
+          </label>
+        </div>
+        <label class="admin-label">圖片網址或路徑
+          <input class="admin-input" type="text" value="${s.image}" data-slide-field="image" data-idx="${idx}" />
+        </label>
+        <div class="admin-grid-2">
+          <label class="admin-label">分類標籤
+            <input class="admin-input" type="text" value="${s.tag}" data-slide-field="tag" data-idx="${idx}" />
+          </label>
+          <label class="admin-label">輪播標題
+            <input class="admin-input" type="text" value="${s.title}" data-slide-field="title" data-idx="${idx}" />
+          </label>
+        </div>
+        <label class="admin-label">內容說明
+          <textarea class="admin-textarea" data-slide-field="description" data-idx="${idx}">${s.description || ''}</textarea>
+        </label>
+      `;
+      wrap.appendChild(card);
+    });
+
+    wrap.querySelectorAll('[data-slide-field]').forEach((inp) => {
+      inp.oninput = (e) => {
+        const i = Number(e.target.dataset.idx);
+        const f = e.target.dataset.slideField;
+        draftData.slides[i][f] = e.target.value;
+      };
+    });
+
+    wrap.querySelectorAll('[data-slide-file]').forEach((fileInp) => {
+      fileInp.onchange = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const i = Number(e.target.dataset.slideFile);
+        const dataUrl = await compressImageFile(file, 1280, 0.88);
+        draftData.slides[i].image = dataUrl;
+        renderAdminSlidesForm();
+      };
+    });
+  };
+
+  const renderAdminNewsForm = () => {
+    const cat = $('adminNewsCatSelect').value;
+    const list = draftData.news[cat] || [];
+    const wrap = $('adminNewsList');
+    wrap.innerHTML = '';
+
+    list.forEach((it, idx) => {
+      const card = document.createElement('div');
+      card.className = 'admin-item-card';
+      card.innerHTML = `
+        <div class="admin-item-head">
+          <strong class="admin-card-heading">#${idx + 1} ${it.title || '新文章'}</strong>
+          <button class="admin-del-btn pill-btn" type="button" data-news-del="${idx}">刪除</button>
+        </div>
+        <div class="admin-img-row">
+          <img class="admin-preview-img" src="${it.image || './日麥商標.jpg'}" alt="預覽" onerror="this.src='./日麥商標.jpg'" />
+          <label class="admin-upload-btn pill-btn">
+            📷 上傳圖片
+            <input type="file" accept="image/*" hidden data-news-file="${idx}" />
+          </label>
+        </div>
+        <div class="admin-grid-2">
+          <label class="admin-label">月份標記
+            <input class="admin-input" type="text" value="${it.month || ''}" data-news-field="month" data-idx="${idx}" />
+          </label>
+          <label class="admin-label">文章標題
+            <input class="admin-input" type="text" value="${it.title || ''}" data-news-field="title" data-idx="${idx}" />
+          </label>
+        </div>
+        <label class="admin-label">內文摘要
+          <textarea class="admin-textarea" data-news-field="text" data-idx="${idx}">${it.text || ''}</textarea>
+        </label>
+        <div class="admin-grid-2">
+          <label class="admin-label">圖片網址
+            <input class="admin-input" type="text" value="${it.image || ''}" data-news-field="image" data-idx="${idx}" />
+          </label>
+          <label class="admin-label">原文章連結
+            <input class="admin-input" type="url" value="${it.link || ''}" data-news-field="link" data-idx="${idx}" />
+          </label>
+        </div>
+      `;
+      wrap.appendChild(card);
+    });
+
+    wrap.querySelectorAll('[data-news-field]').forEach((inp) => {
+      inp.oninput = (e) => {
+        draftData.news[cat][Number(e.target.dataset.idx)][e.target.dataset.newsField] = e.target.value;
+      };
+    });
+    wrap.querySelectorAll('[data-news-del]').forEach((btn) => {
+      btn.onclick = (e) => {
+        draftData.news[cat].splice(Number(e.target.dataset.newsDel), 1);
+        renderAdminNewsForm();
+      };
+    });
+    wrap.querySelectorAll('[data-news-file]').forEach((fileInp) => {
+      fileInp.onchange = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const i = Number(e.target.dataset.newsFile);
+        draftData.news[cat][i].image = await compressImageFile(file, 1000, 0.85);
+        renderAdminNewsForm();
+      };
+    });
+  };
+
+  const renderAdminKingForm = () => {
+    const wrap = $('adminKingList');
+    wrap.innerHTML = '';
+
+    draftData.king.forEach((it, idx) => {
+      const card = document.createElement('div');
+      card.className = 'admin-item-card';
+      card.innerHTML = `
+        <div class="admin-item-head">
+          <strong class="admin-card-heading">#${idx + 1} ${it.title || '得獎名單'}</strong>
+          <button class="admin-del-btn pill-btn" type="button" data-king-del="${idx}">刪除</button>
+        </div>
+        <div class="admin-img-row">
+          <img class="admin-preview-img" src="${it.image || './日麥商標.jpg'}" alt="預覽" onerror="this.src='./日麥商標.jpg'" />
+          <label class="admin-upload-btn pill-btn">
+            📷 上傳圖片
+            <input type="file" accept="image/*" hidden data-king-file="${idx}" />
+          </label>
+        </div>
+        <div class="admin-grid-2">
+          <label class="admin-label">屆數
+            <select class="admin-input" data-king-field="edition" data-idx="${idx}">
+              <option value="第二屆" ${it.edition === '第二屆' ? 'selected' : ''}>第二屆</option>
+              <option value="第一屆" ${it.edition === '第一屆' ? 'selected' : ''}>第一屆</option>
+            </select>
+          </label>
+          <label class="admin-label">類型
+            <select class="admin-input" data-king-field="kingType" data-idx="${idx}">
+              <option value="J-POP藝人" ${it.kingType === 'J-POP藝人' ? 'selected' : ''}>J-POP藝人</option>
+              <option value="動漫角色" ${it.kingType === '動漫角色' ? 'selected' : ''}>動漫角色</option>
+              <option value="動漫情侶" ${it.kingType === '動漫情侶' ? 'selected' : ''}>動漫情侶</option>
+              <option value="動漫作品" ${it.kingType === '動漫作品' ? 'selected' : ''}>動漫作品</option>
+              <option value="每日一首" ${it.kingType === '每日一首' ? 'selected' : ''}>每日一首（第二屆限定）</option>
+            </select>
+          </label>
+        </div>
+        <label class="admin-label">得獎標題
+          <input class="admin-input" type="text" value="${it.title || ''}" data-king-field="title" data-idx="${idx}" />
+        </label>
+        <label class="admin-label">得獎說明
+          <textarea class="admin-textarea" data-king-field="text" data-idx="${idx}">${it.text || ''}</textarea>
+        </label>
+        <label class="admin-label">圖片網址
+          <input class="admin-input" type="text" value="${it.image || ''}" data-king-field="image" data-idx="${idx}" />
+        </label>
+      `;
+      wrap.appendChild(card);
+    });
+
+    wrap.querySelectorAll('[data-king-field]').forEach((inp) => {
+      inp.oninput = inp.onchange = (e) => {
+        const i = Number(e.target.dataset.idx);
+        const f = e.target.dataset.kingField;
+        draftData.king[i][f] = e.target.value;
+        if (draftData.king[i].kingType === '每日一首') draftData.king[i].edition = '第二屆';
+      };
+    });
+    wrap.querySelectorAll('[data-king-del]').forEach((btn) => {
+      btn.onclick = (e) => {
+        draftData.king.splice(Number(e.target.dataset.kingDel), 1);
+        renderAdminKingForm();
+      };
+    });
+    wrap.querySelectorAll('[data-king-file]').forEach((fileInp) => {
+      fileInp.onchange = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const i = Number(e.target.dataset.kingFile);
+        draftData.king[i].image = await compressImageFile(file, 1000, 0.85);
+        renderAdminKingForm();
+      };
+    });
+  };
+
+  const openAdminEditor = async (defaultTab = 'slides') => {
+    if (!isAdmin) return;
+    const base = (await getSiteData()) || {};
+    draftData = JSON.parse(
+      JSON.stringify({
+        updatedAt: new Date().toISOString(),
+        links: {
+          form: base.links?.form || cfg.links.supplementForm,
+          officialSite: base.links?.officialSite || cfg.links.officialSite,
+          instagram: base.links?.instagram || cfg.links.instagram,
+          threads: base.links?.threads || cfg.links.threads,
+          anime: cfg.pages.news.anime.url,
+          jpop: cfg.pages.news.jpop.url,
+          about: cfg.pages.news.about.url,
+          king: cfg.pages.king.url
+        },
+        slides: base.slides?.length === 4 ? base.slides : cfg.defaultSlides,
+        news: {
+          anime: base.news?.anime || [],
+          jpop: base.news?.jpop || [],
+          about: base.news?.about || []
+        },
+        king: base.king || []
+      })
+    );
+
+    $('adminLinkForm').value = draftData.links.form;
+    $('adminLinkSite').value = draftData.links.officialSite;
+    $('adminLinkIg').value = draftData.links.instagram;
+    $('adminLinkThreads').value = draftData.links.threads;
+
+    const savedGh = JSON.parse(localStorage.getItem(GH_CFG_KEY) || 'null') || {};
+    $('adminGhTokenInput').value = savedGh.token || '';
+    $('adminGhOwnerInput').value = savedGh.owner || cfg.admin?.githubOwner || 'joshroy980701-cloud';
+    $('adminGhRepoInput').value = savedGh.repo || cfg.admin?.githubRepo || 'jpandmine';
+    $('adminGhBranchInput').value = savedGh.branch || cfg.admin?.githubBranch || 'main';
+
+    renderAdminSlidesForm();
+    renderAdminNewsForm();
+    renderAdminKingForm();
+
+    document.querySelectorAll('.admin-tab').forEach((t) => {
+      t.classList.toggle('active', t.dataset.adminTab === defaultTab);
+    });
+    document.querySelectorAll('.admin-pane').forEach((p) => {
+      p.classList.toggle('active', p.id === `admin-pane-${defaultTab}`);
+    });
+
+    $('adminSaveStatus').textContent = '';
+    $('adminEditorModal').style.display = 'flex';
+  };
+
+  // GitHub API 寫入單檔函式
+  const githubPutFile = async ({ token, owner, repo, branch, filePath, base64Content, message }) => {
+    const apiBase = `https://api.github.com/repos/${owner}/${repo}/contents/${filePath}`;
+    const headers = {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/vnd.github+json',
+      'Content-Type': 'application/json'
+    };
+
+    let sha;
+    const getRes = await fetch(`${apiBase}?ref=${encodeURIComponent(branch)}`, { headers });
+    if (getRes.ok) {
+      const existing = await getRes.json();
+      sha = existing.sha;
+    }
+
+    const body = { message, content: base64Content, branch };
+    if (sha) body.sha = sha;
+
+    const putRes = await fetch(apiBase, {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify(body)
+    });
+    if (!putRes.ok) {
+      const errText = await putRes.text();
+      throw new Error(`GitHub 寫入失敗 (${putRes.status}): ${errText}`);
+    }
+  };
+
+  const toUtf8Base64 = (str) =>
+    btoa(
+      encodeURIComponent(str).replace(/%([0-9A-F]{2})/g, (_, p1) =>
+        String.fromCharCode(parseInt(p1, 16))
+      )
+    );
+
+  $('adminSavePublishBtn').onclick = async () => {
+    const statusEl = $('adminSaveStatus');
+    draftData.links.form = $('adminLinkForm').value.trim() || cfg.links.supplementForm;
+    draftData.links.officialSite = $('adminLinkSite').value.trim() || cfg.links.officialSite;
+    draftData.links.instagram = $('adminLinkIg').value.trim() || cfg.links.instagram;
+    draftData.links.threads = $('adminLinkThreads').value.trim() || cfg.links.threads;
+    draftData.updatedAt = new Date().toISOString();
+
+    const ghCfg = {
+      token: $('adminGhTokenInput').value.trim(),
+      owner: $('adminGhOwnerInput').value.trim(),
+      repo: $('adminGhRepoInput').value.trim(),
+      branch: $('adminGhBranchInput').value.trim() || 'main'
+    };
+    localStorage.setItem(GH_CFG_KEY, JSON.stringify(ghCfg));
+
+    // 先更新本地畫面
+    localStorage.setItem(OVERRIDE_KEY, JSON.stringify(draftData));
+    siteJson = draftData;
+    dataBust = Date.now();
+    bindLinks(draftData.links);
+    renderCarousel(draftData.slides);
+    newsCache.set('anime', draftData.news.anime);
+    newsCache.set('jpop', draftData.news.jpop);
+    newsCache.set('about', draftData.news.about);
+    renderNews(activeNews);
+    kingItems = draftData.king;
+    renderKing();
+
+    if (!ghCfg.token) {
+      statusEl.textContent = '✅ 已儲存預覽（填入 GitHub Token 可同步全站訪客）';
+      return;
+    }
+
+    try {
+      statusEl.textContent = '⏳ 正在上傳圖片並發布到全站...';
+      const cloneForRepo = JSON.parse(JSON.stringify(draftData));
+
+      // 上傳輪播新圖片至 data/slide-1.jpg ~ slide-4.jpg
+      for (let i = 0; i < cloneForRepo.slides.length; i++) {
+        const imgVal = cloneForRepo.slides[i].image;
+        if (imgVal.startsWith('data:image/')) {
+          const b64 = imgVal.split(',')[1];
+          const targetPath = `data/slide-${i + 1}.jpg`;
+          await githubPutFile({
+            ...ghCfg,
+            filePath: targetPath,
+            base64Content: b64,
+            message: `admin: update carousel slide #${i + 1}`
+          });
+          cloneForRepo.slides[i].image = `./${targetPath}`;
+        }
+      }
+
+      // 上傳新聞與人氣王新圖片
+      let uploadIdx = 0;
+      for (const cat of ['anime', 'jpop', 'about']) {
+        for (const item of cloneForRepo.news[cat]) {
+          if (item.image?.startsWith('data:image/')) {
+            uploadIdx++;
+            const targetPath = `data/uploads/news-${Date.now()}-${uploadIdx}.jpg`;
+            await githubPutFile({
+              ...ghCfg,
+              filePath: targetPath,
+              base64Content: item.image.split(',')[1],
+              message: `admin: upload news image`
+            });
+            item.image = `./${targetPath}`;
+          }
+        }
+      }
+
+      for (const item of cloneForRepo.king) {
+        if (item.image?.startsWith('data:image/')) {
+          uploadIdx++;
+          const targetPath = `data/uploads/king-${Date.now()}-${uploadIdx}.jpg`;
+          await githubPutFile({
+            ...ghCfg,
+            filePath: targetPath,
+            base64Content: item.image.split(',')[1],
+            message: `admin: upload king award image`
+          });
+          item.image = `./${targetPath}`;
+        }
+      }
+
+      await githubPutFile({
+        ...ghCfg,
+        filePath: 'data/site-data.json',
+        base64Content: toUtf8Base64(JSON.stringify(cloneForRepo, null, 2)),
+        message: 'admin: publish updated site content'
+      });
+
+      localStorage.setItem(OVERRIDE_KEY, JSON.stringify(cloneForRepo));
+      statusEl.textContent = '🎉 已成功發布至全站（約 30 秒後所有訪客同步）';
+    } catch (err) {
+      statusEl.textContent = `⚠️ 本地已儲存，全站發布失敗：${err.message}`;
+    }
+  };
+
+  // 管理員面板事件綁定
+  $('adminTriggerBtn').onclick = () => {
+    if (isAdmin) return openAdminEditor('slides');
+    $('adminLoginModal').style.display = 'flex';
+    initGoogleSignInButton();
+  };
+  $('closeLoginModalBtn').onclick = () => ($('adminLoginModal').style.display = 'none');
+  $('adminSignOutBtn').onclick = logoutAdmin;
+  $('adminLogoutFromEditorBtn').onclick = logoutAdmin;
+  $('closeEditorModalBtn').onclick = () => ($('adminEditorModal').style.display = 'none');
+
+  $('adminQuickCarouselBtn').onclick = () => openAdminEditor('slides');
+  $('adminQuickNewsBtn').onclick = () => openAdminEditor('news');
+  $('adminQuickKingBtn').onclick = () => openAdminEditor('king');
+
+  document.querySelectorAll('.admin-tab').forEach((tab) => {
+    tab.onclick = () => {
+      const target = tab.dataset.adminTab;
+      document.querySelectorAll('.admin-tab').forEach((t) => t.classList.toggle('active', t === tab));
+      document.querySelectorAll('.admin-pane').forEach((p) => p.classList.toggle('active', p.id === `admin-pane-${target}`));
+    };
+  });
+
+  $('adminNewsCatSelect').onchange = renderAdminNewsForm;
+  $('adminAddNewsBtn').onclick = () => {
+    const cat = $('adminNewsCatSelect').value;
+    draftData.news[cat].unshift({
+      month: '最新情報',
+      title: '',
+      text: '',
+      image: '',
+      link: cfg.pages.news[cat].url
+    });
+    renderAdminNewsForm();
+  };
+
+  $('adminAddKingBtn').onclick = () => {
+    draftData.king.unshift({
+      edition: '第二屆',
+      kingType: 'J-POP藝人',
+      title: '',
+      text: '',
+      image: '',
+      link: cfg.pages.king.url
+    });
+    renderAdminKingForm();
+  };
+
+  $('adminExportJsonBtn').onclick = () => {
+    const blob = new Blob([JSON.stringify(draftData, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'site-data.json';
+    a.click();
+  };
+
+  $('adminResetDraftBtn').onclick = async () => {
+    localStorage.removeItem(OVERRIDE_KEY);
+    siteJson = null;
+    dataBust = Date.now();
+    const fresh = await getSiteData(true);
+    renderCarousel(fresh?.slides || cfg.defaultSlides);
+    $('adminEditorModal').style.display = 'none';
+  };
 
   // ==================== 底部導覽列 ====================
   const navBtns = document.querySelectorAll('.nav-item');
