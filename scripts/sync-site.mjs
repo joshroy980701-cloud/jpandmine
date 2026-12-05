@@ -58,6 +58,7 @@ function upgradeImageUrl(raw, width = 1280) {
   return clean;
 }
 
+// 排除頁首與導覽列上的網站商標
 function collectLogoBlacklist(decodedHtml) {
   const blacklist = new Set();
   const zones = [
@@ -74,78 +75,50 @@ function collectLogoBlacklist(decodedHtml) {
   return blacklist;
 }
 
-function extractMatchedCarouselSlides(decodedHtml, presetCaptions) {
+// 依網頁實際出現順序擷取輪播圖片清單（第 1 張、第 2 張、第 3 張、第 4 張）
+function extractOrderedCarouselImages(decodedHtml) {
   const logoBlacklist = collectLogoBlacklist(decodedHtml);
-  const allImgs = [];
 
-  for (const m of decodedHtml.matchAll(IMG_URL_REGEX)) {
-    const raw = cleanRawImgUrl(m[0]);
-    const pos = m.index ?? 0;
-    if (/=[sw]([1-8]\d|9\d)(?:$|[^0-9])/.test(raw)) continue;
+  const collectFromChunk = (chunk) => {
+    const ordered = [];
+    const seen = new Set();
 
-    const baseKey = raw.split('=')[0];
-    if (logoBlacklist.has(baseKey)) continue;
+    for (const m of chunk.matchAll(IMG_URL_REGEX)) {
+      const raw = cleanRawImgUrl(m[0]);
+      const pos = m.index ?? 0;
+      if (/=[sw]([1-8]\d|9\d)(?:$|[^0-9])/.test(raw)) continue;
 
-    const nearby = decodedHtml.slice(Math.max(0, pos - 400), pos + raw.length + 400).toLowerCase();
-    if (
-      nearby.includes('instagram.com') ||
-      nearby.includes('threads.com') ||
-      nearby.includes('favicon')
-    ) {
-      continue;
-    }
+      const baseKey = raw.split('=')[0];
+      if (logoBlacklist.has(baseKey) || seen.has(baseKey)) continue;
 
-    allImgs.push({ raw, url: upgradeImageUrl(raw, 1280), baseKey, pos });
-  }
-
-  const usedKeys = new Set();
-  const matched = new Array(presetCaptions.length).fill(null);
-
-  // 第一輪：依標題關鍵字在頁面資料中配對距離最近的專屬輪播圖
-  presetCaptions.forEach((cap, idx) => {
-    let searchFrom = 0;
-    let bestImg = null;
-    let bestDist = Infinity;
-
-    while (true) {
-      const titlePos = decodedHtml.indexOf(cap.matchKey, searchFrom);
-      if (titlePos === -1) break;
-      searchFrom = titlePos + cap.matchKey.length;
-
-      for (const item of allImgs) {
-        if (usedKeys.has(item.baseKey)) continue;
-        const dist = Math.abs(item.pos - titlePos);
-        if (dist < 2500 && dist < bestDist) {
-          bestDist = dist;
-          bestImg = item;
-        }
+      const nearby = chunk.slice(Math.max(0, pos - 400), pos + raw.length + 400).toLowerCase();
+      if (
+        nearby.includes('instagram.com') ||
+        nearby.includes('threads.com') ||
+        nearby.includes('favicon')
+      ) {
+        continue;
       }
-    }
 
-    if (bestImg) {
-      matched[idx] = bestImg;
-      usedKeys.add(bestImg.baseKey);
+      seen.add(baseKey);
+      ordered.push({ raw, url: upgradeImageUrl(raw, 1280) });
     }
-  });
+    return ordered;
+  };
 
-  // 第二輪：補齊尚未配對的輪播圖
-  const remaining = [];
-  const remSeen = new Set();
-  for (const item of allImgs) {
-    if (!usedKeys.has(item.baseKey) && !remSeen.has(item.baseKey)) {
-      remSeen.add(item.baseKey);
-      remaining.push(item);
-    }
-  }
-
-  let remIdx = 0;
-  for (let i = 0; i < matched.length; i++) {
-    if (!matched[i] && remaining[remIdx]) {
-      matched[i] = remaining[remIdx++];
+  // 優先只掃描主內容區「生日一覽」上方的輪播區塊
+  const mainIdx = decodedHtml.indexOf('role="main"');
+  const birthdayIdx = decodedHtml.indexOf('生日一覽');
+  if (mainIdx !== -1 && birthdayIdx !== -1 && birthdayIdx > mainIdx) {
+    const heroChunk = decodedHtml.slice(mainIdx, birthdayIdx);
+    const heroImages = collectFromChunk(heroChunk);
+    if (heroImages.length >= 4) {
+      return heroImages.slice(0, 4);
     }
   }
 
-  return matched;
+  // 若投影片圖片位於頁面底部序列化資料中，依出現順序取前 4 張非商標圖片
+  return collectFromChunk(decodedHtml).slice(0, 4);
 }
 
 function extractGoogleImages(decodedHtml, width = 1000) {
@@ -296,48 +269,56 @@ async function main() {
     about: navMap['關於日麥'] || `${BASE_URL}日麥歷年新聞/關於日麥`
   };
 
-  const presetCaptions = [
+  // 1. 先將輪播文章依序編號 1 到 4
+  const carouselArticles = [
     {
-      matchKey: '動漫角推推',
+      order: 1,
       tag: '聯名企劃',
       title: '日麥共同娛樂×動漫角推推 合作決定',
       description: '跨界連動企劃正式啟動！鎖定最新動漫角色推薦與專屬社群活動。'
     },
     {
-      matchKey: '日麥霸道總裁',
+      order: 2,
       tag: '角色登場',
       title: '日麥共同娛樂之象徵人物「日麥霸道總裁」誕生',
       description: '官方代表角色正式亮相，未來將於各項活動與社群企劃中與大家見面！'
     },
     {
-      matchKey: '第二屆日麥盃人氣王進行中',
+      order: 3,
       tag: '人氣票選',
       title: '第二屆日麥盃人氣王進行中',
       description: '為你喜愛的角色與藝人應援！隨時前往「人氣王」分頁追蹤最新戰況與得獎名單。'
     },
     {
-      matchKey: '商標已換新',
+      order: 4,
       tag: '品牌升級',
       title: '商標已換新',
       description: '全新視覺識別系統上線，持續帶來更豐富的 J-POP 與動漫情報。'
     }
   ];
 
+  // 清除舊的 slide-* 圖檔
   if (fs.existsSync('data')) {
     for (const f of fs.readdirSync('data')) {
       if (f.startsWith('slide-')) fs.unlinkSync(path.join('data', f));
     }
   }
 
-  const matchedObjs = extractMatchedCarouselSlides(homeHtml, presetCaptions);
+  // 2. 依序取得第 1～4 張輪播圖片，並嚴格一對一配對（第 1 篇抓第 1 張、第 2 篇抓第 2 張...）
+  const orderedImages = extractOrderedCarouselImages(homeHtml);
   const slides = [];
-  for (let i = 0; i < presetCaptions.length; i++) {
-    const { matchKey, ...cap } = presetCaptions[i];
-    const obj = matchedObjs[i];
-    const localImg = await downloadImageToLocal(obj, `data/slide-${i + 1}`);
+
+  for (let i = 0; i < carouselArticles.length; i++) {
+    const article = carouselArticles[i];
+    const targetImgObj = orderedImages[i] || null; // 第 i 篇文章只取第 i 張圖片
+    const localImg = await downloadImageToLocal(targetImgObj, `data/slide-${article.order}`);
+
     slides.push({
-      ...cap,
-      image: localImg || obj?.raw || './日麥商標.jpg'
+      order: article.order,
+      tag: article.tag,
+      title: article.title,
+      description: article.description,
+      image: localImg || targetImgObj?.raw || './日麥商標.jpg'
     });
   }
 
@@ -397,7 +378,7 @@ async function main() {
 
   fs.mkdirSync('data', { recursive: true });
   fs.writeFileSync('data/site-data.json', JSON.stringify(output, null, 2), 'utf-8');
-  console.log('Slides result:', slides.map((s) => s.image));
+  console.log('Slides 1-4 mapping:', slides.map((s) => `#${s.order} ${s.title} => ${s.image}`));
 }
 
 main();
