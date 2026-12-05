@@ -1,25 +1,38 @@
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
+import {
+  getFirestore, collection, getDocs, query, orderBy
+} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
+import { firebaseConfig, isFirebaseConfigured } from './firebase-config.js?v=18';
+
 document.addEventListener('DOMContentLoaded', () => {
   const cfg = window.JPMINE_CONFIG;
   const $ = (id) => document.getElementById(id);
   const newsCache = new Map();
   let kingItems = [];
   let slides = [...cfg.defaultSlides];
-  let siteJson = null;
+  let fallbackJson = null;
+
+  // 初始化 Firebase Firestore（若尚未填入設定則自動降級使用本地備援）
+  let db = null;
+  if (isFirebaseConfigured) {
+    try {
+      const fbApp = initializeApp(firebaseConfig);
+      db = getFirestore(fbApp);
+    } catch (err) {
+      console.warn('Firebase init skipped:', err);
+    }
+  }
 
   const bindLinks = (links = {}) => {
     $('btnFormLink').href = links.form || cfg.links.supplementForm;
     $('btnSiteLink').href = cfg.links.officialSite;
     $('btnInstagram').href = cfg.links.instagram;
     $('btnThreads').href = cfg.links.threads;
-    if (links.anime) cfg.pages.news.anime.url = links.anime;
-    if (links.jpop) cfg.pages.news.jpop.url = links.jpop;
-    if (links.about) cfg.pages.news.about.url = links.about;
-    if (links.king) cfg.pages.king.url = links.king;
   };
   bindLinks();
 
   const cleanUrl = (raw = '') => {
-    let url = raw.replace(/&amp;/g, '&').trim();
+    let url = (raw || '').replace(/&amp;/g, '&').trim();
     if (url.startsWith('/')) url = `https://sites.google.com${url}`;
     if (url.includes('google.com/url?')) {
       try {
@@ -29,15 +42,8 @@ document.addEventListener('DOMContentLoaded', () => {
     return url;
   };
 
-  const normImg = (raw = '', w = 1200) => {
-    let url = cleanUrl(raw).replace(/[,;]+$/, '');
-    if (url.startsWith('//')) url = `https:${url}`;
-    if (!url.startsWith('http') && !url.startsWith('./')) return '';
-    return url.includes('googleusercontent.com') ? url.replace(/=w\d+[^&"']*/, `=w${w}`) : url;
-  };
-
   const makeImg = (raw, alt, eager = false) => {
-    const src = normImg(raw) || cfg.fallbackLogo;
+    const src = (raw || '').trim() || cfg.fallbackLogo;
     const img = Object.assign(document.createElement('img'), {
       src,
       alt: alt || '日麥共同娛樂',
@@ -46,17 +52,12 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     if (src === cfg.fallbackLogo) img.classList.add('is-fallback-logo');
 
-    let triedProxy = false;
     img.onerror = () => {
-      if (!triedProxy && src.startsWith('http')) {
-        triedProxy = true;
-        img.src = `https://wsrv.nl/?url=${encodeURIComponent(src)}&w=1200&output=jpg`;
-        return;
-      }
       img.onerror = null;
       const box = img.closest('.news-media-thumb, .king-award-thumb');
-      if (box) box.style.display = 'none';
-      else {
+      if (box) {
+        box.style.display = 'none';
+      } else {
         img.src = cfg.fallbackLogo;
         img.classList.add('is-fallback-logo');
       }
@@ -64,23 +65,16 @@ document.addEventListener('DOMContentLoaded', () => {
     return img;
   };
 
-  const getSiteData = async (bust = false) => {
-    if (siteJson && !bust) return siteJson;
+  const getFallbackData = async () => {
+    if (fallbackJson) return fallbackJson;
     try {
-      const res = await fetch(`./data/site-data.json?t=${Date.now()}`, {
-        cache: 'no-store',
-        signal: AbortSignal.timeout(6000)
-      });
-      if (res.ok) {
-        siteJson = await res.json();
-        bindLinks(siteJson.links);
-        return siteJson;
-      }
+      const res = await fetch(`./data/site-data.json?t=${Date.now()}`, { cache: 'no-store' });
+      if (res.ok) fallbackJson = await res.json();
     } catch (_) {}
-    return null;
+    return fallbackJson;
   };
 
-  // ==================== 首頁輪播控制 ====================
+  // ==================== 首頁輪播（編號 1～4 嚴格一對一對應） ====================
   const track = $('carouselTrack');
   const dotsWrap = $('carouselDots');
   const capBox = document.querySelector('.carousel-caption-box');
@@ -143,8 +137,7 @@ document.addEventListener('DOMContentLoaded', () => {
     slides.forEach((s, i) => {
       const slide = document.createElement('div');
       slide.className = 'carousel-slide';
-      const imgUrl = s.image.startsWith('./data/') ? `${s.image}?v=16` : s.image;
-      slide.appendChild(makeImg(imgUrl, s.title, i === 0));
+      slide.appendChild(makeImg(s.image, s.title, i === 0));
       track.appendChild(slide);
 
       const dot = Object.assign(document.createElement('button'), {
@@ -163,32 +156,40 @@ document.addEventListener('DOMContentLoaded', () => {
 
   let touchX = 0;
   const vp = $('carouselViewport');
-  vp.addEventListener(
-    'touchstart',
-    (e) => {
-      touchX = e.changedTouches[0].screenX;
-      clearInterval(autoTimer);
-    },
-    { passive: true }
-  );
-  vp.addEventListener(
-    'touchend',
-    (e) => {
-      const dx = touchX - e.changedTouches[0].screenX;
-      if (Math.abs(dx) > 36) goTo(dx > 0 ? curIdx + 1 : curIdx - 1);
-      startAuto();
-    },
-    { passive: true }
-  );
+  vp.addEventListener('touchstart', (e) => { touchX = e.changedTouches[0].screenX; clearInterval(autoTimer); }, { passive: true });
+  vp.addEventListener('touchend', (e) => {
+    const dx = touchX - e.changedTouches[0].screenX;
+    if (Math.abs(dx) > 36) goTo(dx > 0 ? curIdx + 1 : curIdx - 1);
+    startAuto();
+  }, { passive: true });
 
-  // 嚴格依文章編號 1～4 一對一載入 ./data/slide-1.jpg ～ ./data/slide-4.jpg
+  // 從 Firebase Firestore 讀取編號 1～4 的輪播資料
   updateCaption(0);
   (async () => {
-    const data = await getSiteData();
-    if (data?.slides?.length) {
-      return renderCarousel(data.slides);
+    if (db) {
+      try {
+        const snap = await getDocs(query(collection(db, 'carousel'), orderBy('order', 'asc')));
+        if (!snap.empty) {
+          const orderedMap = new Map();
+          snap.forEach((docSnap) => {
+            const d = docSnap.data();
+            orderedMap.set(Number(d.order), d);
+          });
+          // 嚴格依編號 1 -> 2 -> 3 -> 4 組合
+          const merged = [1, 2, 3, 4].map((num) => {
+            const fbItem = orderedMap.get(num);
+            const defItem = cfg.defaultSlides[num - 1];
+            return fbItem ? { ...defItem, ...fbItem, order: num } : defItem;
+          });
+          return renderCarousel(merged);
+        }
+      } catch (err) {
+        console.warn('Firestore carousel read error:', err);
+      }
     }
-    renderCarousel(cfg.defaultSlides);
+
+    const localData = await getFallbackData();
+    renderCarousel(localData?.slides?.length ? localData.slides : cfg.defaultSlides);
   })();
 
   // ==================== Google 日曆懶載入 ====================
@@ -211,7 +212,7 @@ document.addEventListener('DOMContentLoaded', () => {
   );
   document.querySelectorAll('.lazy-frame').forEach((el) => calObs.observe(el));
 
-  // ==================== 新聞頁面 ====================
+  // ==================== 新聞頁面（讀取 Firestore news 集合） ====================
   const newsTabs = document.querySelectorAll('.sub-tab');
   const monthBar = $('newsMonthBar');
   let activeNews = 'anime';
@@ -223,11 +224,11 @@ document.addEventListener('DOMContentLoaded', () => {
     monthBar.innerHTML = '';
 
     if (!items.length) {
-      pane.innerHTML = `<div class="empty-state-card"><p>尚未同步到此分類文章，可直接前往官方原網頁查看。</p><a class="fallback-cta-btn pill-btn" href="${fallbackUrl}" target="_blank" rel="noopener noreferrer">前往原網頁 ↗</a></div>`;
+      pane.innerHTML = `<div class="empty-state-card"><p>目前尚未新增此分類文章，可至後台發布或前往官方原網頁查看。</p><a class="fallback-cta-btn pill-btn" href="${fallbackUrl}" target="_blank" rel="noopener noreferrer">前往原網頁 ↗</a></div>`;
       return;
     }
 
-    const months = [...new Set(items.map((it) => it.month))];
+    const months = [...new Set(items.map((it) => it.month || '最新情報'))];
     if (key !== 'about') {
       ['ALL', ...months].forEach((m) => {
         const btn = Object.assign(document.createElement('button'), {
@@ -241,7 +242,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     pane.innerHTML = '';
     (selMonth === 'ALL' ? months : [selMonth]).forEach((m) => {
-      const list = items.filter((it) => it.month === m);
+      const list = items.filter((it) => (it.month || '最新情報') === m);
       if (!list.length) return;
       const sec = document.createElement('section');
       sec.className = 'month-section';
@@ -262,7 +263,8 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         const body = document.createElement('div');
         body.className = 'news-media-body';
-        body.innerHTML = `<h3 class="news-media-title">${it.title}</h3>${it.text ? `<p class="news-media-text">${it.text}</p>` : ''}<a class="news-media-link pill-btn" href="${cleanUrl(it.link) || fallbackUrl}" target="_blank" rel="noopener noreferrer">查看文章來源 ↗</a>`;
+        const linkHref = cleanUrl(it.link) || fallbackUrl;
+        body.innerHTML = `<h3 class="news-media-title">${it.title}</h3>${it.text ? `<p class="news-media-text">${it.text}</p>` : ''}<a class="news-media-link pill-btn" href="${linkHref}" target="_blank" rel="noopener noreferrer">查看文章來源 ↗</a>`;
         card.appendChild(body);
         grid.appendChild(card);
       });
@@ -285,17 +287,33 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (newsCache.has(key) && !force) return renderNews(key);
     $(`reader-news-${key}`).innerHTML = `<div class="skeleton-loader"><span>正在載入「${info.label}」...</span></div>`;
-    const data = await getSiteData(force);
-    newsCache.set(key, data?.news?.[key] || []);
+
+    let fetched = [];
+    if (db) {
+      try {
+        const snap = await getDocs(query(collection(db, 'news'), orderBy('createdAt', 'desc')));
+        snap.forEach((d) => {
+          const data = d.data();
+          if (data.category === key) fetched.push(data);
+        });
+      } catch (err) {
+        console.warn('Firestore news read error:', err);
+      }
+    }
+
+    if (!fetched.length) {
+      const localData = await getFallbackData();
+      fetched = localData?.news?.[key] || [];
+    }
+
+    newsCache.set(key, fetched);
     renderNews(key);
   };
 
-  newsTabs.forEach((b) => {
-    b.onclick = () => loadNews(b.dataset.newsTab);
-  });
+  newsTabs.forEach((b) => { b.onclick = () => loadNews(b.dataset.newsTab); });
   $('newsRefreshBtn').onclick = () => loadNews(activeNews, true);
 
-  // ==================== 人氣王頁面 ====================
+  // ==================== 人氣王頁面（讀取 Firestore king 集合） ====================
   const edSel = $('kingEditionSelect');
   const tpSel = $('kingTypeSelect');
 
@@ -344,8 +362,23 @@ document.addEventListener('DOMContentLoaded', () => {
     $('kingExternalOpen').href = cfg.pages.king.url;
     if (kingItems.length && !force) return renderKing();
     $('reader-king-list').innerHTML = `<div class="skeleton-loader"><span>正在載入得獎名單...</span></div>`;
-    const data = await getSiteData(force);
-    kingItems = data?.king || [];
+
+    let fetched = [];
+    if (db) {
+      try {
+        const snap = await getDocs(query(collection(db, 'king'), orderBy('createdAt', 'desc')));
+        snap.forEach((d) => fetched.push(d.data()));
+      } catch (err) {
+        console.warn('Firestore king read error:', err);
+      }
+    }
+
+    if (!fetched.length) {
+      const localData = await getFallbackData();
+      fetched = localData?.king || [];
+    }
+
+    kingItems = fetched;
     renderKing();
   };
 
@@ -369,9 +402,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (target === 'king') loadKing();
   };
 
-  navBtns.forEach((b) => {
-    b.onclick = () => switchPage(b.dataset.target);
-  });
+  navBtns.forEach((b) => { b.onclick = () => switchPage(b.dataset.target); });
   $('headerBackBtn').onclick = () => switchPage('home');
-  navigator.serviceWorker?.register('./sw.js?v=16').catch(() => {});
+  navigator.serviceWorker?.register('./sw.js?v=18').catch(() => {});
 });
