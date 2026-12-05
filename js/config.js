@@ -1,15 +1,19 @@
 window.JPMINE_CONFIG = {
   baseUrl: 'https://sites.google.com/view/jpandmine/',
   fallbackLogo: './日麥商標.jpg',
-  admin: {
-    // 1. 請改成你的 Google 帳號信箱（只有此帳號登入才會開啟管理員模式）
-    email: '你的Gmail帳號@gmail.com',
-    // 2. 請貼上 Google Cloud Console 建立的 OAuth 2.0 用戶端 ID
-    googleClientId: '你的GOOGLE_CLIENT_ID.apps.googleusercontent.com',
-    // GitHub 倉庫資訊（用於將編輯後的圖片與內容直接寫回網站）
-    githubOwner: 'joshroy980701-cloud',
-    githubRepo: 'jpandmine',
-    githubBranch: 'main'
+  // 1. 請填入你在 Firebase 建立的管理員登入信箱（只有此帳號可進入管理員模式並寫入資料）
+  adminEmail: 'joshroy980701@gmail.com',
+  // 2. 請貼上 Firebase Console「專案設定 → 您的應用程式」取得的 firebaseConfig
+  const firebaseConfig = {
+  apiKey: "AIzaSyADmsiPXV8K2pTch5_mO5VUFzYTu_210NM",
+  authDomain: "otaku-pulse.firebaseapp.com",
+  projectId: "otaku-pulse",
+  storageBucket: "otaku-pulse.firebasestorage.app",
+  messagingSenderId: "444762943616",
+  appId: "1:444762943616:web:0e8e795c7f8e2edf553665",
+  measurementId: "G-TWE8V2DN2Y"
+};
+//
   },
   links: {
     officialSite: 'https://sites.google.com/view/jpandmine/',
