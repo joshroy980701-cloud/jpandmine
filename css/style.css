@@ -1,72 +1,68 @@
 :root {
-  --primary: #ff77b7;
-  --primary-dark: #e05294;
-  --primary-soft: #fff0f7;
-  --primary-border: #ffd1e6;
-  --bg-page: #ff77b7;
+  --bg-pink: #ff82be;
+  --bg-pink-soft: #ffe3f1;
   --surface: #ffffff;
-  --text-main: #2b2228;
-  --text-sub: #6e5c66;
-  --radius-card: 24px;
-  --radius-pill: 9999px;
-  --shadow-card: 0 8px 24px rgba(145, 32, 86, 0.14);
-  --shadow-float: 0 10px 28px rgba(120, 20, 68, 0.24);
-  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --surface-tint: #fff6fa;
+  --primary: #d83b84;
+  --primary-dark: #b32668;
+  --text-main: #2a1822;
+  --text-sub: #6b4e5d;
+  --border-soft: rgba(216, 59, 132, 0.16);
+  --radius-card: 22px;
+  --radius-pill: 999px;
+  --shadow-card: 0 8px 24px rgba(138, 28, 82, 0.14);
+  --shadow-float: 0 10px 28px rgba(110, 18, 63, 0.22);
 }
 
 *,
 *::before,
 *::after {
   box-sizing: border-box;
-  margin: 0;
-  padding: 0;
   -webkit-tap-highlight-color: transparent;
 }
 
-html {
-  font-family: 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
-  font-size: 16px;
-  color: var(--text-main);
-  background-color: var(--bg-page);
-  scroll-behavior: smooth;
-}
-
+html,
 body {
-  min-height: 100dvh;
-  background: linear-gradient(180deg, #ff77b7 0%, #ff8cc2 100%);
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  font-family: 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+  background: linear-gradient(180deg, #ff7ab9 0%, #ff94c7 45%, #ffb3d7 100%);
+  color: var(--text-main);
   overflow-x: hidden;
-  line-height: 1.5;
 }
 
 .sr-only {
   position: absolute;
   width: 1px;
   height: 1px;
+  padding: 0;
+  margin: -1px;
   overflow: hidden;
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
+  border: 0;
 }
 
-/* ==================== 通用膠囊按鈕互動 ==================== */
 .pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   border: none;
   border-radius: var(--radius-pill);
   font-family: inherit;
   font-weight: 700;
-  cursor: pointer;
   text-decoration: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition: transform 0.18s var(--ease-spring), background-color 0.2s ease, box-shadow 0.2s ease;
-  user-select: none;
+  cursor: pointer;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
 }
 
 .pill-btn:active {
-  transform: scale(0.95);
+  transform: scale(0.96);
 }
 
-/* ==================== 固定頂部導覽列 ==================== */
+/* ==================== 頂部導覽列 ==================== */
 .app-header {
   position: sticky;
   top: 0;
@@ -74,18 +70,18 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
-  background: rgba(255, 119, 183, 0.88);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background: rgba(255, 122, 185, 0.85);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 
 .header-brand {
   background: var(--surface);
   color: var(--text-main);
-  padding: 5px 14px 5px 6px;
-  gap: 8px;
-  box-shadow: 0 4px 14px rgba(145, 32, 86, 0.16);
+  padding: 6px 14px 6px 7px;
+  box-shadow: 0 4px 14px rgba(138, 28, 82, 0.16);
 }
 
 .brand-logo {
@@ -102,64 +98,143 @@ body {
   border-radius: 50%;
   background: var(--primary);
   color: #fff;
-  font-size: 0.75rem;
-  font-weight: 700;
+  font-size: 0.72rem;
   place-items: center;
 }
 
 .brand-title {
-  font-size: 0.95rem;
+  font-size: 0.96rem;
   letter-spacing: 0.02em;
+}
+
+.header-right-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .header-badge {
   background: rgba(255, 255, 255, 0.92);
-  color: var(--primary-dark);
-  font-size: 0.8rem;
+  color: var(--primary);
+  font-size: 0.78rem;
   font-weight: 700;
-  padding: 5px 14px;
+  padding: 5px 11px;
   border-radius: var(--radius-pill);
-  box-shadow: 0 4px 12px rgba(145, 32, 86, 0.12);
+  box-shadow: 0 3px 10px rgba(138, 28, 82, 0.12);
 }
 
-/* ==================== 主容器與分頁切換 ==================== */
+.header-auth-btn {
+  background: var(--primary);
+  color: #ffffff;
+  font-size: 0.78rem;
+  padding: 5px 12px;
+  box-shadow: 0 3px 10px rgba(138, 28, 82, 0.18);
+}
+
+.header-auth-btn.is-logged-in {
+  background: #ffffff;
+  color: var(--text-main);
+  padding: 4px 11px 4px 5px;
+}
+
+.auth-avatar {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+/* ==================== 管理員快捷工具列 ==================== */
+.admin-quick-bar {
+  background: #ffffff;
+  border: 2px solid var(--primary);
+  border-radius: var(--radius-card);
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  box-shadow: var(--shadow-card);
+}
+
+.admin-bar-info {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.admin-crown-badge {
+  background: var(--bg-pink-soft);
+  color: var(--primary-dark);
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+}
+
+.admin-email-text {
+  font-size: 0.76rem;
+  color: var(--text-sub);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.admin-edit-btn {
+  background: var(--primary);
+  color: #ffffff;
+  font-size: 0.8rem;
+  padding: 6px 13px;
+}
+
+.admin-logout-btn {
+  background: var(--surface-tint);
+  color: var(--text-sub);
+  border: 1px solid var(--border-soft);
+  font-size: 0.78rem;
+  padding: 6px 11px;
+}
+
+/* ==================== 主內容容器 ==================== */
 .app-main {
   max-width: 960px;
   margin: 0 auto;
-  padding: 6px 14px calc(98px + env(safe-area-inset-bottom));
+  padding: 8px 14px calc(92px + env(safe-area-inset-bottom));
 }
 
 .page-view {
   display: none;
-  flex-direction: column;
-  gap: 14px;
+  animation: fadeIn 0.22s ease;
 }
 
 .page-view.active {
-  display: flex;
-  animation: viewFadeIn 0.26s var(--ease-spring);
+  display: block;
 }
 
-@keyframes viewFadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
-/* ==================== 白色圓角卡片 ==================== */
 .card {
   background: var(--surface);
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-card);
   overflow: hidden;
+  margin-bottom: 14px;
 }
 
-/* ==================== 首頁輪播區 ==================== */
+/* ==================== 首頁輪播 ==================== */
 .carousel-viewport {
   position: relative;
   width: 100%;
@@ -195,7 +270,7 @@ body {
 }
 
 .carousel-slide img.is-fallback-logo {
-  padding: 20px;
+  padding: 22px;
 }
 
 .carousel-arrow {
@@ -204,46 +279,44 @@ body {
   transform: translateY(-50%);
   width: 34px;
   height: 34px;
-  background: rgba(255, 255, 255, 0.9);
-  color: var(--primary-dark);
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--primary);
   font-size: 1.35rem;
+  line-height: 1;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
   z-index: 3;
 }
 
 .carousel-arrow:active {
-  transform: translateY(-50%) scale(0.92);
+  transform: translateY(-50%) scale(0.94);
 }
 
-.carousel-arrow.prev {
-  left: 10px;
-}
-
-.carousel-arrow.next {
-  right: 10px;
-}
+.carousel-arrow.prev { left: 10px; }
+.carousel-arrow.next { right: 10px; }
 
 .carousel-dots {
   position: absolute;
   right: 12px;
   bottom: 10px;
   display: flex;
+  align-items: center;
   gap: 6px;
   padding: 5px 9px;
-  background: rgba(35, 20, 28, 0.45);
-  backdrop-filter: blur(6px);
   border-radius: var(--radius-pill);
+  background: rgba(42, 24, 34, 0.45);
+  backdrop-filter: blur(4px);
   z-index: 3;
 }
 
 .carousel-dot {
   width: 7px;
   height: 7px;
-  border-radius: var(--radius-pill);
+  padding: 0;
   border: none;
+  border-radius: var(--radius-pill);
   background: rgba(255, 255, 255, 0.55);
   cursor: pointer;
-  transition: width 0.25s var(--ease-spring), background-color 0.2s ease;
+  transition: width 0.2s ease, background-color 0.2s ease;
 }
 
 .carousel-dot.active {
@@ -252,49 +325,78 @@ body {
 }
 
 .carousel-caption-box {
-  padding: 14px 18px 16px;
+  padding: 14px 16px 16px;
   background: var(--surface);
+  border-top: 1px solid var(--border-soft);
 }
 
-.caption-swap {
+.carousel-caption-box.caption-swap {
   animation: captionFade 0.25s ease;
 }
 
 @keyframes captionFade {
-  from {
-    opacity: 0.4;
-    transform: translateY(3px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+  from { opacity: 0.45; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.caption-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
 }
 
 .caption-tag {
   display: inline-block;
-  background: var(--primary);
-  color: #fff;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-pink-soft);
+  color: var(--primary);
   font-size: 0.74rem;
   font-weight: 700;
-  padding: 3px 11px;
-  border-radius: var(--radius-pill);
-  margin-bottom: 6px;
+}
+
+.caption-link-pill {
+  padding: 3px 10px;
+  background: var(--primary);
+  color: #ffffff;
+  font-size: 0.72rem;
 }
 
 .caption-title {
-  font-size: 1.05rem;
-  font-weight: 700;
+  margin: 0 0 5px;
+  font-size: 1.02rem;
+  line-height: 1.4;
   color: var(--text-main);
-  margin-bottom: 4px;
 }
 
 .caption-desc {
-  font-size: 0.86rem;
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.5;
   color: var(--text-sub);
 }
 
-/* ==================== 雙 Google 日曆區塊 ==================== */
+/* ==================== 載入骨架 ==================== */
+.skeleton-loader {
+  width: 100%;
+  min-height: 160px;
+  display: grid;
+  place-items: center;
+  background: var(--surface-tint);
+  color: var(--text-sub);
+  font-size: 0.86rem;
+  font-weight: 500;
+  border-radius: 16px;
+}
+
+.carousel-skeleton {
+  height: 100%;
+  border-radius: 0;
+}
+
+/* ==================== 雙 Google 日曆 ==================== */
 .calendar-grid {
   display: grid;
   grid-template-columns: 1fr;
@@ -302,21 +404,23 @@ body {
 }
 
 .calendar-card {
-  padding: 16px;
+  padding: 15px 14px;
+  margin-bottom: 0;
 }
 
 .card-header {
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 
 .card-title {
-  font-size: 1.05rem;
-  font-weight: 700;
+  margin: 0;
+  font-size: 1.02rem;
   color: var(--text-main);
 }
 
 .card-subtitle {
-  font-size: 0.8rem;
+  margin: 2px 0 0;
+  font-size: 0.78rem;
   color: var(--text-sub);
 }
 
@@ -324,17 +428,17 @@ body {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 }
 
 .legend-pill {
-  font-size: 0.76rem;
+  font-size: 0.75rem;
   font-weight: 600;
   padding: 4px 10px;
   border-radius: var(--radius-pill);
-  background: var(--primary-soft);
+  background: var(--surface-tint);
   color: var(--text-main);
-  border: 1px solid var(--primary-border);
+  border: 1px solid var(--border-soft);
 }
 
 .iframe-wrapper {
@@ -343,8 +447,8 @@ body {
   height: 360px;
   border-radius: 16px;
   overflow: hidden;
-  border: 1px solid var(--primary-border);
-  background: #fafafa;
+  border: 1px solid var(--border-soft);
+  background: #ffffff;
 }
 
 .iframe-wrapper iframe {
@@ -354,51 +458,29 @@ body {
   display: block;
 }
 
-.skeleton-loader {
-  width: 100%;
-  height: 100%;
-  min-height: 140px;
-  display: grid;
-  place-items: center;
-  padding: 20px;
-  text-align: center;
-  color: var(--primary-dark);
-  font-size: 0.88rem;
-  font-weight: 600;
-  background: linear-gradient(110deg, #fff5fa 30%, #ffe6f2 50%, #fff5fa 70%);
-  background-size: 200% 100%;
-  animation: shimmer 1.4s linear infinite;
-}
-
-@keyframes shimmer {
-  to {
-    background-position-x: -200%;
-  }
-}
-
-/* ==================== 膠囊功能與社群按鈕列 ==================== */
+/* ==================== 首頁膠囊操作與社群按鈕 ==================== */
 .compact-btn-row,
 .compact-social-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 10px;
+  margin-top: 12px;
 }
 
 .compact-action-btn {
-  padding: 11px 16px;
-  font-size: 0.92rem;
-  gap: 7px;
+  padding: 11px 14px;
+  font-size: 0.9rem;
   box-shadow: var(--shadow-card);
 }
 
 .compact-action-btn.primary {
-  background: var(--primary-dark);
+  background: var(--primary);
   color: #ffffff;
 }
 
 .compact-action-btn.secondary {
   background: var(--surface);
-  color: var(--primary-dark);
+  color: var(--primary);
 }
 
 .btn-icon {
@@ -429,13 +511,24 @@ body {
   flex-shrink: 0;
 }
 
-
-.social-pill.ig .pill-badge {
-  background: linear-gradient(135deg, #f58529, #dd2a7b, #8134af);
+.pill-badge {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--primary);
+  color: #ffffff;
+  font-size: 0.72rem;
+  place-items: center;
+  flex-shrink: 0;
 }
 
-.social-pill.threads .pill-badge {
-  background: #181818;
+.pill-text {
+  flex: 1;
+  text-align: left;
+  padding-left: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .pill-arrow {
@@ -443,49 +536,281 @@ body {
   font-size: 0.85rem;
 }
 
-/* ==================== 新聞與人氣王閱讀器外框 ==================== */
+/* ==================== 管理員編輯彈窗 ==================== */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(32, 12, 22, 0.58);
+  backdrop-filter: blur(4px);
+  z-index: 200;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.modal-sheet {
+  width: 100%;
+  max-width: 680px;
+  max-height: 90vh;
+  background: #ffffff;
+  border-radius: 24px 24px 0 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 -10px 32px rgba(0, 0, 0, 0.25);
+}
+
+.modal-sheet-compact {
+  max-height: auto;
+}
+
+.modal-header {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border-soft);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.modal-title {
+  margin: 0;
+  font-size: 1rem;
+  color: var(--text-main);
+}
+
+.cloud-badge {
+  display: inline-block;
+  margin-top: 3px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.modal-close-btn {
+  width: 32px;
+  height: 32px;
+  background: var(--surface-tint);
+  color: var(--text-main);
+}
+
+.modal-body {
+  padding: 14px 16px;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.editor-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.editor-section-head h3 {
+  margin: 0;
+  font-size: 0.92rem;
+  color: var(--text-main);
+}
+
+.editor-add-btn {
+  background: var(--bg-pink-soft);
+  color: var(--primary-dark);
+  font-size: 0.78rem;
+  padding: 5px 12px;
+}
+
+.admin-slides-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.slide-editor-card {
+  background: var(--surface-tint);
+  border: 1px solid var(--border-soft);
+  border-radius: 18px;
+  padding: 12px;
+}
+
+.slide-editor-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.slide-num-pill {
+  background: var(--primary);
+  color: #ffffff;
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+}
+
+.slide-order-btns {
+  display: flex;
+  gap: 5px;
+}
+
+.mini-op-btn {
+  background: #ffffff;
+  color: var(--text-main);
+  border: 1px solid var(--border-soft);
+  font-size: 0.74rem;
+  padding: 4px 9px;
+}
+
+.mini-op-btn.danger {
+  color: #c92a2a;
+}
+
+.slide-preview-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.slide-editor-thumb {
+  width: 96px;
+  height: 54px;
+  border-radius: 10px;
+  object-fit: contain;
+  background: #ffffff;
+  border: 1px solid var(--border-soft);
+  flex-shrink: 0;
+}
+
+.upload-photo-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 13px;
+  border-radius: var(--radius-pill);
+  background: var(--primary);
+  color: #ffffff;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.editor-links-card {
+  background: var(--surface-tint);
+  border: 1px solid var(--border-soft);
+  border-radius: 18px;
+  padding: 12px;
+}
+
+.editor-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.editor-field:last-child {
+  margin-bottom: 0;
+}
+
+.editor-field span {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--text-sub);
+}
+
+.editor-field input,
+.editor-field textarea {
+  width: 100%;
+  padding: 8px 11px;
+  border-radius: 12px;
+  border: 1px solid var(--border-soft);
+  background: #ffffff;
+  font-family: inherit;
+  font-size: 0.84rem;
+  color: var(--text-main);
+}
+
+.editor-field textarea {
+  resize: vertical;
+  min-height: 56px;
+}
+
+.modal-footer {
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border-soft);
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  background: #ffffff;
+}
+
+.modal-cancel-btn {
+  padding: 9px 16px;
+  background: var(--surface-tint);
+  color: var(--text-sub);
+}
+
+.modal-save-btn {
+  padding: 9px 20px;
+  background: var(--primary);
+  color: #ffffff;
+}
+
+.visitor-msg {
+  margin: 0 0 6px;
+  font-size: 0.9rem;
+}
+
+.visitor-sub {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--text-sub);
+  line-height: 1.5;
+}
+
+/* ==================== 新聞 & 人氣王共用外殼 ==================== */
 .sub-tabs {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 8px;
-  background: rgba(255, 255, 255, 0.35);
-  padding: 5px;
-  border-radius: var(--radius-pill);
+  margin-bottom: 12px;
 }
 
 .sub-tab {
+  background: rgba(255, 255, 255, 0.75);
+  color: var(--text-main);
   padding: 9px 10px;
-  font-size: 0.9rem;
-  background: transparent;
-  color: #ffffff;
+  font-size: 0.88rem;
 }
 
 .sub-tab.active {
   background: var(--surface);
-  color: var(--primary-dark);
-  box-shadow: 0 4px 12px rgba(145, 32, 86, 0.16);
+  color: var(--primary);
+  box-shadow: 0 4px 14px rgba(138, 28, 82, 0.16);
 }
 
 .reader-shell {
   background: var(--surface);
   border-radius: var(--radius-card);
-  padding: 16px;
+  padding: 14px;
   box-shadow: var(--shadow-card);
-  min-height: 62dvh;
 }
 
 .reader-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--primary-border);
+  gap: 8px;
+  padding-bottom: 10px;
   margin-bottom: 12px;
+  border-bottom: 1px solid var(--border-soft);
 }
 
 .reader-label {
-  font-size: 0.95rem;
+  font-size: 0.92rem;
   font-weight: 700;
   color: var(--text-main);
 }
@@ -493,286 +818,3 @@ body {
 .reader-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-}
-
-.reader-icon-btn {
-  width: 32px;
-  height: 32px;
-  background: var(--primary-soft);
-  color: var(--primary-dark);
-  font-size: 1rem;
-}
-
-.reader-open-btn {
-  padding: 6px 12px;
-  font-size: 0.8rem;
-  background: var(--primary);
-  color: #ffffff;
-}
-
-.reader-pane {
-  display: none;
-}
-
-.reader-pane.active {
-  display: block;
-}
-
-/* ==================== 新聞按月份分類與文章卡片 ==================== */
-.month-filter-bar {
-  display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  padding-bottom: 10px;
-  margin-bottom: 10px;
-  scrollbar-width: none;
-}
-
-.month-filter-bar::-webkit-scrollbar {
-  display: none;
-}
-
-.month-filter-bar:empty {
-  display: none;
-}
-
-.month-chip {
-  flex-shrink: 0;
-  padding: 6px 14px;
-  font-size: 0.82rem;
-  background: var(--primary-soft);
-  color: var(--text-sub);
-  border: 1px solid var(--primary-border);
-}
-
-.month-chip.active {
-  background: var(--primary);
-  color: #ffffff;
-  border-color: var(--primary);
-}
-
-.month-section {
-  margin-bottom: 20px;
-}
-
-.month-section:last-child {
-  margin-bottom: 0;
-}
-
-.month-section-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 7px 14px;
-  margin-bottom: 12px;
-  border-radius: var(--radius-pill);
-  background: var(--primary-soft);
-  border: 1px solid var(--primary-border);
-}
-
-.month-section-title {
-  font-size: 0.88rem;
-  font-weight: 700;
-  color: var(--primary-dark);
-}
-
-.month-section-count {
-  font-size: 0.76rem;
-  font-weight: 600;
-  color: var(--text-sub);
-}
-
-.sites-news-grid,
-.king-showcase-grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 14px;
-}
-
-.news-media-card,
-.king-award-card {
-  border-radius: 18px;
-  border: 1px solid var(--primary-border);
-  background: #fff;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  box-shadow: 0 4px 14px rgba(145, 32, 86, 0.06);
-}
-
-.news-media-thumb,
-.king-award-thumb {
-  width: 100%;
-  aspect-ratio: 16 / 10;
-  background: var(--primary-soft);
-  overflow: hidden;
-}
-
-.news-media-thumb img,
-.king-award-thumb img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
-.news-media-body,
-.king-award-body {
-  padding: 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  flex: 1;
-}
-
-.news-media-title,
-.king-winner-title {
-  font-size: 0.98rem;
-  font-weight: 700;
-  color: var(--text-main);
-  line-height: 1.45;
-}
-
-.news-media-text,
-.king-winner-desc {
-  font-size: 0.85rem;
-  color: var(--text-sub);
-  line-height: 1.55;
-}
-
-.news-media-link {
-  align-self: flex-start;
-  margin-top: auto;
-  padding: 6px 14px;
-  font-size: 0.8rem;
-  background: var(--primary-soft);
-  color: var(--primary-dark);
-  border: 1px solid var(--primary-border);
-}
-
-/* ==================== 人氣王雙膠囊下拉選單 ==================== */
-.king-filter-bar {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-  margin-bottom: 14px;
-}
-
-.select-pill-wrap {
-  position: relative;
-}
-
-.pill-select {
-  width: 100%;
-  appearance: none;
-  -webkit-appearance: none;
-  padding: 10px 32px 10px 14px;
-  border-radius: var(--radius-pill);
-  border: 1.5px solid var(--primary-border);
-  background-color: var(--primary-soft);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23e05294' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 12px center;
-  color: var(--text-main);
-  font-family: inherit;
-  font-size: 0.85rem;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.pill-select:focus {
-  outline: none;
-  border-color: var(--primary);
-  background-color: #ffffff;
-}
-
-.king-badges-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.king-badge {
-  font-size: 0.74rem;
-  font-weight: 700;
-  padding: 3px 10px;
-  border-radius: var(--radius-pill);
-}
-
-.king-badge.edition {
-  background: #fff3cd;
-  color: #856404;
-}
-
-.king-badge.type {
-  background: var(--primary);
-  color: #ffffff;
-}
-
-/* ==================== 空狀態提示卡片 ==================== */
-.empty-state-card {
-  padding: 36px 20px;
-  text-align: center;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 14px;
-  color: var(--text-sub);
-  font-size: 0.9rem;
-}
-
-.fallback-cta-btn {
-  padding: 10px 20px;
-  font-size: 0.88rem;
-  background: var(--primary-dark);
-  color: #ffffff;
-}
-
-/* ==================== 懸浮膠囊底部三頁籤導覽列 ==================== */
-.bottom-nav {
-  position: fixed;
-  left: 50%;
-  bottom: calc(12px + env(safe-area-inset-bottom));
-  transform: translateX(-50%);
-  width: min(92vw, 420px);
-  background: rgba(255, 255, 255, 0.95);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  padding: 6px;
-  border-radius: var(--radius-pill);
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
-  box-shadow: var(--shadow-float);
-  z-index: 100;
-}
-
-.nav-item {
-  flex-direction: column;
-  gap: 2px;
-  padding: 7px 6px;
-  background: transparent;
-  color: var(--text-sub);
-  font-size: 0.76rem;
-}
-
-.nav-item.active {
-  background: var(--primary-dark);
-  color: #ffffff;
-}
-
-.nav-icon {
-  width: 20px;
-  height: 20px;
-}
-
-/* ==================== 平板與桌面響應式排版 ==================== */
-@media (min-width: 768px) {
-  .calendar-grid,
-  .sites-news-grid,
-  .king-showcase-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
