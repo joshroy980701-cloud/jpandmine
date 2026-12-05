@@ -58,11 +58,10 @@ function upgradeImageUrl(raw, width = 1280) {
   return clean;
 }
 
-// 排除頁首與導覽列上的網站商標
-function collectLogoBlacklist(decodedHtml) {
+// 僅排除導覽列小圖示，保留首頁第一張輪播海報
+function collectNavLogoBlacklist(decodedHtml) {
   const blacklist = new Set();
   const zones = [
-    decodedHtml.match(/<head[\s\S]*?<\/head>/i)?.[0] || '',
     decodedHtml.match(/<header[\s\S]*?<\/header>/i)?.[0] || '',
     decodedHtml.match(/<nav[\s\S]*?<\/nav>/i)?.[0] || ''
   ];
@@ -75,9 +74,9 @@ function collectLogoBlacklist(decodedHtml) {
   return blacklist;
 }
 
-// 依網頁實際出現順序擷取輪播圖片清單（第 1 張、第 2 張、第 3 張、第 4 張）
+// 嚴格依出現順序擷取第 1～4 張輪播圖片
 function extractOrderedCarouselImages(decodedHtml) {
-  const logoBlacklist = collectLogoBlacklist(decodedHtml);
+  const logoBlacklist = collectNavLogoBlacklist(decodedHtml);
 
   const collectFromChunk = (chunk) => {
     const ordered = [];
@@ -106,7 +105,6 @@ function extractOrderedCarouselImages(decodedHtml) {
     return ordered;
   };
 
-  // 優先只掃描主內容區「生日一覽」上方的輪播區塊
   const mainIdx = decodedHtml.indexOf('role="main"');
   const birthdayIdx = decodedHtml.indexOf('生日一覽');
   if (mainIdx !== -1 && birthdayIdx !== -1 && birthdayIdx > mainIdx) {
@@ -117,7 +115,6 @@ function extractOrderedCarouselImages(decodedHtml) {
     }
   }
 
-  // 若投影片圖片位於頁面底部序列化資料中，依出現順序取前 4 張非商標圖片
   return collectFromChunk(decodedHtml).slice(0, 4);
 }
 
@@ -147,12 +144,13 @@ async function fetchHtml(url) {
   }
 }
 
-async function downloadImageToLocal(imgObj, baseFilePath) {
+async function downloadSlideJpg(imgObj, orderNum) {
   if (!imgObj) return '';
+  const fullPath = `data/slide-${orderNum}.jpg`;
   const candidates = [
     ...new Set([
-      imgObj.raw,
       imgObj.url,
+      imgObj.raw,
       imgObj.raw.split('=')[0],
       `https://wsrv.nl/?url=${encodeURIComponent(imgObj.raw)}&w=1280&output=jpg`
     ])
@@ -165,16 +163,10 @@ async function downloadImageToLocal(imgObj, baseFilePath) {
       const buf = Buffer.from(await res.arrayBuffer());
       if (buf.length < 1024) continue;
 
-      const ctype = (res.headers.get('content-type') || '').toLowerCase();
-      let ext = '.jpg';
-      if (ctype.includes('png')) ext = '.png';
-      else if (ctype.includes('webp')) ext = '.webp';
-
-      const fullPath = `${baseFilePath}${ext}`;
       fs.mkdirSync(path.dirname(fullPath), { recursive: true });
       fs.writeFileSync(fullPath, buf);
       console.log(`Saved ${fullPath} (${buf.length} bytes)`);
-      return `./${fullPath.replace(/\\/g, '/')}`;
+      return `./${fullPath}`;
     } catch (_) {}
   }
   return '';
@@ -269,7 +261,6 @@ async function main() {
     about: navMap['關於日麥'] || `${BASE_URL}日麥歷年新聞/關於日麥`
   };
 
-  // 1. 先將輪播文章依序編號 1 到 4
   const carouselArticles = [
     {
       order: 1,
@@ -297,28 +288,27 @@ async function main() {
     }
   ];
 
-  // 清除舊的 slide-* 圖檔
   if (fs.existsSync('data')) {
     for (const f of fs.readdirSync('data')) {
       if (f.startsWith('slide-')) fs.unlinkSync(path.join('data', f));
     }
   }
 
-  // 2. 依序取得第 1～4 張輪播圖片，並嚴格一對一配對（第 1 篇抓第 1 張、第 2 篇抓第 2 張...）
+  // 第 1 篇只抓第 1 張圖片、第 2 篇只抓第 2 張圖片，依此類推
   const orderedImages = extractOrderedCarouselImages(homeHtml);
   const slides = [];
 
   for (let i = 0; i < carouselArticles.length; i++) {
     const article = carouselArticles[i];
-    const targetImgObj = orderedImages[i] || null; // 第 i 篇文章只取第 i 張圖片
-    const localImg = await downloadImageToLocal(targetImgObj, `data/slide-${article.order}`);
+    const targetImgObj = orderedImages[i] || null;
+    const localImg = await downloadSlideJpg(targetImgObj, article.order);
 
     slides.push({
       order: article.order,
       tag: article.tag,
       title: article.title,
       description: article.description,
-      image: localImg || targetImgObj?.raw || './日麥商標.jpg'
+      image: localImg || targetImgObj?.url || `./data/slide-${article.order}.jpg`
     });
   }
 
