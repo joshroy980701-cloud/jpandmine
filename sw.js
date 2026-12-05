@@ -2,10 +2,8 @@ const CACHE_NAME = 'jpmine-shell-v18';
 const SHELL_ASSETS = [
   './',
   './index.html',
-  './admin.html',
   './css/style.css?v=18',
   './js/config.js?v=18',
-  './js/firebase-config.js?v=18',
   './js/app.js?v=18',
   './manifest.json?v=18',
   './日麥商標.jpg',
@@ -33,9 +31,10 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
-  const url = event.request.url;
-  if (url.includes('googleapis.com') || url.includes('gstatic.com')) return;
-
+  if (event.request.url.includes('/data/')) {
+    event.respondWith(fetch(event.request, { cache: 'no-store' }));
+    return;
+  }
   event.respondWith(
     fetch(event.request)
       .then((networkRes) => {
