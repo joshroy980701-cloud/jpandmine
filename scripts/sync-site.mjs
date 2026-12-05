@@ -1,45 +1,11 @@
+import { chromium } from 'playwright-core';
 import fs from 'node:fs';
 import path from 'node:path';
 
 const BASE_URL = 'https://sites.google.com/view/jpandmine/';
-const HEADERS = {
-  'User-Agent':
-    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
-  Referer: 'https://sites.google.com/',
-  'Accept-Language': 'zh-TW,zh;q=0.9,en;q=0.8'
-};
-const IMG_URL_REGEX = /https:\/\/lh[1-6]\.googleusercontent\.com\/[^\s"'<>\\)\]]+/g;
-
-function unescapeAndDecode(str = '') {
-  return str
-    .replace(/\\x([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
-    .replace(/\\u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
-    .replace(/\\\//g, '/')
-    .replace(/&amp;/g, '&')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
-    .replace(/&#x([0-9a-fA-F]+);/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
-}
-
-function stripTags(html = '') {
-  return unescapeAndDecode(html)
-    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
-    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-function cleanRawImgUrl(raw = '') {
-  return raw.replace(/[,;]+$/, '').trim();
-}
 
 function cleanGoogleUrl(rawUrl = '') {
-  let url = unescapeAndDecode(rawUrl).trim();
+  let url = rawUrl.trim();
   if (!url) return '';
   if (url.startsWith('/')) url = `https://sites.google.com${url}`;
   if (url.includes('google.com/url?')) {
@@ -51,216 +17,56 @@ function cleanGoogleUrl(rawUrl = '') {
   return url;
 }
 
-function upgradeImageUrl(raw, width = 1280) {
-  const clean = cleanRawImgUrl(raw);
-  if (/=w\d+/.test(clean)) return clean.replace(/=w\d+[^&"'\s)]*/, `=w${width}`);
-  if (/=s\d+/.test(clean)) return clean.replace(/=s\d+[^&"'\s)]*/, `=w${width}`);
-  return clean;
-}
-
-// 僅排除導覽列小圖示，保留首頁第一張輪播海報
-function collectNavLogoBlacklist(decodedHtml) {
-  const blacklist = new Set();
-  const zones = [
-    decodedHtml.match(/<header[\s\S]*?<\/header>/i)?.[0] || '',
-    decodedHtml.match(/<nav[\s\S]*?<\/nav>/i)?.[0] || ''
-  ];
-  for (const zone of zones) {
-    for (const m of zone.matchAll(IMG_URL_REGEX)) {
-      const clean = cleanRawImgUrl(m[0]);
-      blacklist.add(clean.split('=')[0]);
-    }
+function upgradeGoogleImage(url = '', width = 1280) {
+  if (!url) return '';
+  if (url.startsWith('//')) url = `https:${url}`;
+  if (url.includes('googleusercontent.com') && /=w\d+/.test(url)) {
+    return url.replace(/=w\d+[^&"']*/, `=w${width}`);
   }
-  return blacklist;
-}
-
-// 嚴格依出現順序擷取第 1～4 張輪播圖片
-function extractOrderedCarouselImages(decodedHtml) {
-  const logoBlacklist = collectNavLogoBlacklist(decodedHtml);
-
-  const collectFromChunk = (chunk) => {
-    const ordered = [];
-    const seen = new Set();
-
-    for (const m of chunk.matchAll(IMG_URL_REGEX)) {
-      const raw = cleanRawImgUrl(m[0]);
-      const pos = m.index ?? 0;
-      if (/=[sw]([1-8]\d|9\d)(?:$|[^0-9])/.test(raw)) continue;
-
-      const baseKey = raw.split('=')[0];
-      if (logoBlacklist.has(baseKey) || seen.has(baseKey)) continue;
-
-      const nearby = chunk.slice(Math.max(0, pos - 400), pos + raw.length + 400).toLowerCase();
-      if (
-        nearby.includes('instagram.com') ||
-        nearby.includes('threads.com') ||
-        nearby.includes('favicon')
-      ) {
-        continue;
-      }
-
-      seen.add(baseKey);
-      ordered.push({ raw, url: upgradeImageUrl(raw, 1280) });
-    }
-    return ordered;
-  };
-
-  const mainIdx = decodedHtml.indexOf('role="main"');
-  const birthdayIdx = decodedHtml.indexOf('生日一覽');
-  if (mainIdx !== -1 && birthdayIdx !== -1 && birthdayIdx > mainIdx) {
-    const heroChunk = decodedHtml.slice(mainIdx, birthdayIdx);
-    const heroImages = collectFromChunk(heroChunk);
-    if (heroImages.length >= 4) {
-      return heroImages.slice(0, 4);
-    }
-  }
-
-  return collectFromChunk(decodedHtml).slice(0, 4);
-}
-
-function extractGoogleImages(decodedHtml, width = 1000) {
-  const seen = new Set();
-  const list = [];
-  for (const m of decodedHtml.matchAll(IMG_URL_REGEX)) {
-    const raw = cleanRawImgUrl(m[0]);
-    if (/=[sw]([1-8]\d|9\d)(?:$|[^0-9])/.test(raw)) continue;
-    const upgraded = upgradeImageUrl(raw, width);
-    const baseKey = upgraded.split('=')[0];
-    if (!seen.has(baseKey)) {
-      seen.add(baseKey);
-      list.push(upgraded);
-    }
-  }
-  return list;
-}
-
-async function fetchHtml(url) {
-  try {
-    const res = await fetch(url, { headers: HEADERS, signal: AbortSignal.timeout(25000) });
-    if (!res.ok) return '';
-    return unescapeAndDecode(await res.text());
-  } catch (_) {
-    return '';
-  }
-}
-
-async function downloadSlideJpg(imgObj, orderNum) {
-  if (!imgObj) return '';
-  const fullPath = `data/slide-${orderNum}.jpg`;
-  const candidates = [
-    ...new Set([
-      imgObj.url,
-      imgObj.raw,
-      imgObj.raw.split('=')[0],
-      `https://wsrv.nl/?url=${encodeURIComponent(imgObj.raw)}&w=1280&output=jpg`
-    ])
-  ];
-
-  for (const target of candidates) {
-    try {
-      const res = await fetch(target, { headers: HEADERS, signal: AbortSignal.timeout(25000) });
-      if (!res.ok) continue;
-      const buf = Buffer.from(await res.arrayBuffer());
-      if (buf.length < 1024) continue;
-
-      fs.mkdirSync(path.dirname(fullPath), { recursive: true });
-      fs.writeFileSync(fullPath, buf);
-      console.log(`Saved ${fullPath} (${buf.length} bytes)`);
-      return `./${fullPath}`;
-    } catch (_) {}
-  }
-  return '';
-}
-
-function getMainBodyHtml(html) {
-  const mainIdx = html.indexOf('role="main"');
-  const sliced = mainIdx !== -1 ? html.slice(mainIdx) : html;
-  return sliced.replace(/<footer[\s\S]*?<\/footer>/gi, '');
-}
-
-function parseSectionsFromHtml(mainHtml) {
-  const sectionMatches = mainHtml.match(/<section\b[\s\S]*?<\/section>/gi) || [];
-  const results = [];
-
-  for (const secHtml of sectionMatches) {
-    const images = extractGoogleImages(secHtml, 1000);
-    const headings = [...secHtml.matchAll(/<h[1-4]\b[^>]*>([\s\S]*?)<\/h[1-4]>/gi)]
-      .map((m) => stripTags(m[1]))
-      .filter(Boolean);
-
-    const texts = [...secHtml.matchAll(/<(?:p|li)\b[^>]*>([\s\S]*?)<\/(?:p|li)>/gi)]
-      .map((m) => stripTags(m[1]))
-      .filter((t) => t && !headings.includes(t));
-
-    const links = [...secHtml.matchAll(/<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)]
-      .map((m) => ({
-        href: cleanGoogleUrl(m[1]),
-        text: stripTags(m[2])
-      }))
-      .filter((l) => l.href.startsWith('http') && !l.href.includes('accounts.google.com'));
-
-    if (images.length > 0 || headings.length > 0 || texts.length > 0) {
-      results.push({ images, headings, texts, links });
-    }
-  }
-  return results;
-}
-
-function buildNewsItems(sections, fallbackUrl) {
-  const items = [];
-  let currentMonth = '最新情報';
-
-  for (const sec of sections) {
-    const h0 = sec.headings[0] || '';
-    const allText = `${h0} ${sec.texts.join(' ')}`.trim();
-    if (!allText || allText === '日麥共同娛樂') continue;
-
-    const monthOnly = allText.match(/^((?:20\d{2}\s*[年/.-]\s*)?\d{1,2}\s*月)(?:份|新聞|情報|資訊)?$/);
-    if (monthOnly && sec.images.length === 0) {
-      currentMonth = monthOnly[1].replace(/\s+/g, '');
-      continue;
-    }
-
-    const embeddedMonth = h0.match(/((?:20\d{2}\s*[年/.-]\s*)?\d{1,2}\s*月)/);
-    if (embeddedMonth) currentMonth = embeddedMonth[1].replace(/\s+/g, '');
-
-    const cardCount = Math.max(1, sec.images.length);
-    for (let i = 0; i < cardCount; i++) {
-      const title = sec.headings[i] || (i === 0 ? h0 : '') || sec.texts[i] || '日麥情報';
-      const body = sec.headings[i] ? (sec.texts[i] || '') : (i === 0 ? sec.texts.slice(1).join(' ') : '');
-      const linkObj = sec.links[i] || sec.links[0];
-
-      items.push({
-        month: currentMonth,
-        title,
-        text: body,
-        image: sec.images[i] || '',
-        link: linkObj ? linkObj.href : fallbackUrl
-      });
-    }
-  }
-  return items;
+  return url;
 }
 
 async function main() {
-  console.log('Fetching homepage:', BASE_URL);
-  const homeHtml = await fetchHtml(BASE_URL);
-
-  const navMap = {};
-  for (const m of homeHtml.matchAll(/<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
-    const label = stripTags(m[2]);
-    const href = cleanGoogleUrl(m[1]);
-    if (label && href) navMap[label] = href;
+  const launchOpts = {
+    headless: true,
+    args: ['--no-sandbox', '--disable-setuid-sandbox']
+  };
+  if (fs.existsSync('/usr/bin/google-chrome')) {
+    launchOpts.executablePath = '/usr/bin/google-chrome';
   }
 
+  const browser = await chromium.launch(launchOpts);
+  const context = await browser.newContext({
+    viewport: { width: 1280, height: 900 },
+    userAgent:
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36'
+  });
+  const page = await context.newPage();
+
+  console.log('Opening homepage:', BASE_URL);
+  await page.goto(BASE_URL, { waitUntil: 'domcontentloaded', timeout: 45000 });
+  await page.waitForTimeout(4500);
+
+  // 1. 擷取導覽列各子分頁真實網址
+  const navLinks = await page.evaluate(() => {
+    const map = {};
+    document.querySelectorAll('a[href]').forEach((a) => {
+      const label = (a.textContent || '').replace(/\s+/g, ' ').trim();
+      const href = a.getAttribute('href') || '';
+      if (label && href) map[label] = href;
+    });
+    return map;
+  });
+
   const resolvedLinks = {
-    form: navMap['表單區'] || navMap['補充表單連結'] || `${BASE_URL}表單區`,
-    king: navMap['得獎名單'] || `${BASE_URL}日麥盃人氣王/得獎名單`,
-    anime: navMap['動漫'] || `${BASE_URL}日麥歷年新聞/動漫`,
-    jpop: navMap['J-POP'] || `${BASE_URL}日麥歷年新聞/j-pop`,
-    about: navMap['關於日麥'] || `${BASE_URL}日麥歷年新聞/關於日麥`
+    form: cleanGoogleUrl(navLinks['表單區'] || navLinks['補充表單連結'] || `${BASE_URL}表單區`),
+    king: cleanGoogleUrl(navLinks['得獎名單'] || `${BASE_URL}日麥盃人氣王/得獎名單`),
+    anime: cleanGoogleUrl(navLinks['動漫'] || `${BASE_URL}日麥歷年新聞/動漫`),
+    jpop: cleanGoogleUrl(navLinks['J-POP'] || `${BASE_URL}日麥歷年新聞/j-pop`),
+    about: cleanGoogleUrl(navLinks['關於日麥'] || `${BASE_URL}日麥歷年新聞/關於日麥`)
   };
 
+  // 2. 依序編號 1 到 4 的輪播文章
   const carouselArticles = [
     {
       order: 1,
@@ -288,38 +94,260 @@ async function main() {
     }
   ];
 
-  if (fs.existsSync('data')) {
-    for (const f of fs.readdirSync('data')) {
-      if (f.startsWith('slide-')) fs.unlinkSync(path.join('data', f));
+  // 先從輪播容器 DOM 順序擷取全部投影片圖片網址
+  const domOrderedUrls = await page.evaluate(() => {
+    const main = document.querySelector('[role="main"]') || document.body;
+    const carousel =
+      main.querySelector('[aria-roledescription="carousel"]') ||
+      main.querySelector('section');
+    if (!carousel) return [];
+
+    const results = [];
+    const seen = new Set();
+
+    const extractFromEl = (root) => {
+      root.querySelectorAll('img').forEach((img) => {
+        const rect = img.getBoundingClientRect();
+        if (rect.width > 0 && rect.width < 100) return;
+        const src = img.currentSrc || img.getAttribute('src') || img.getAttribute('data-src') || '';
+        if (src.startsWith('http') && !src.includes('gstatic.com/images/icons')) {
+          const key = src.split('=')[0];
+          if (!seen.has(key)) {
+            seen.add(key);
+            results.push(src);
+          }
+        }
+      });
+
+      root.querySelectorAll('*').forEach((el) => {
+        const bg = getComputedStyle(el).backgroundImage;
+        if (!bg || bg === 'none') return;
+        const m = bg.match(/url\(['"]?(https?:\/\/[^'")]+)['"]?\)/);
+        if (m && !m[1].includes('gstatic.com/images/icons')) {
+          const key = m[1].split('=')[0];
+          if (!seen.has(key)) {
+            seen.add(key);
+            results.push(m[1]);
+          }
+        }
+      });
+    };
+
+    const slideNodes = carousel.querySelectorAll('[aria-roledescription="slide"], [role="group"]');
+    if (slideNodes.length >= 2) {
+      slideNodes.forEach((node) => extractFromEl(node));
+    } else {
+      extractFromEl(carousel);
     }
+    return results;
+  });
+
+  // 清除舊圖檔並依 1 -> 2 -> 3 -> 4 嚴格一對一下載或擷取
+  fs.mkdirSync('data', { recursive: true });
+  for (const f of fs.readdirSync('data')) {
+    if (f.startsWith('slide-')) fs.unlinkSync(path.join('data', f));
   }
 
-  // 第 1 篇只抓第 1 張圖片、第 2 篇只抓第 2 張圖片，依此類推
-  const orderedImages = extractOrderedCarouselImages(homeHtml);
+  const tabs = await page.$$('[role="main"] [role="tab"]');
   const slides = [];
 
   for (let i = 0; i < carouselArticles.length; i++) {
     const article = carouselArticles[i];
-    const targetImgObj = orderedImages[i] || null;
-    const localImg = await downloadSlideJpg(targetImgObj, article.order);
+    const outPath = `data/slide-${article.order}.jpg`;
+
+    // 若頁面上有對應的分頁點，依序點擊第 i 個分頁點
+    if (tabs[i]) {
+      await tabs[i].click().catch(() => {});
+      await page.waitForTimeout(900);
+    }
+
+    // 取得當前顯示投影片的圖片網址
+    const activeSlideUrl = await page.evaluate(() => {
+      const main = document.querySelector('[role="main"]') || document.body;
+      const carousel =
+        main.querySelector('[aria-roledescription="carousel"]') ||
+        main.querySelector('section');
+      if (!carousel) return '';
+
+      const candidates = [];
+      carousel.querySelectorAll('img').forEach((img) => {
+        const r = img.getBoundingClientRect();
+        if (r.width >= 150 && r.height >= 80 && r.right > 0 && r.left < window.innerWidth) {
+          const src = img.currentSrc || img.getAttribute('src') || '';
+          if (src.startsWith('http')) candidates.push({ url: src, area: r.width * r.height });
+        }
+      });
+
+      carousel.querySelectorAll('*').forEach((el) => {
+        const bg = getComputedStyle(el).backgroundImage;
+        if (!bg || bg === 'none') return;
+        const m = bg.match(/url\(['"]?(https?:\/\/[^'")]+)['"]?\)/);
+        if (m) {
+          const r = el.getBoundingClientRect();
+          if (r.width >= 150 && r.height >= 80 && r.right > 0 && r.left < window.innerWidth) {
+            candidates.push({ url: m[1], area: r.width * r.height });
+          }
+        }
+      });
+
+      candidates.sort((a, b) => b.area - a.area);
+      return candidates[0]?.url || '';
+    });
+
+    const targetUrl = domOrderedUrls[i] || activeSlideUrl;
+    let saved = false;
+
+    if (targetUrl) {
+      for (const tryUrl of [...new Set([targetUrl, upgradeGoogleImage(targetUrl, 1280)])]) {
+        try {
+          const res = await context.request.get(tryUrl, { timeout: 20000 });
+          if (res.ok()) {
+            const buf = await res.body();
+            if (buf && buf.length > 2048) {
+              fs.writeFileSync(outPath, buf);
+              saved = true;
+              console.log(`Slide #${article.order} downloaded (${buf.length} bytes)`);
+              break;
+            }
+          }
+        } catch (_) {}
+      }
+    }
+
+    // 若原網址受限，直接對該張輪播畫面截圖存檔，確保圖檔 100% 存在
+    if (!saved) {
+      const carouselBox = await page.$('[role="main"] [aria-roledescription="carousel"], [role="main"] section');
+      if (carouselBox) {
+        await carouselBox.screenshot({ path: outPath, type: 'jpeg', quality: 92 }).catch(() => {});
+        if (fs.existsSync(outPath)) {
+          saved = true;
+          console.log(`Slide #${article.order} captured via screenshot`);
+        }
+      }
+    }
 
     slides.push({
       order: article.order,
       tag: article.tag,
       title: article.title,
       description: article.description,
-      image: localImg || targetImgObj?.url || `./data/slide-${article.order}.jpg`
+      image: `./${outPath}`
     });
   }
 
-  const [animeHtml, jpopHtml, aboutHtml, kingHtml] = await Promise.all([
-    fetchHtml(resolvedLinks.anime),
-    fetchHtml(resolvedLinks.jpop),
-    fetchHtml(resolvedLinks.about),
-    fetchHtml(resolvedLinks.king)
-  ]);
+  // 3. 擷取新聞 3 分類與人氣王得獎名單
+  async function scrapePageBlocks(targetUrl) {
+    try {
+      await page.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: 45000 });
+      await page.waitForTimeout(3000);
 
-  const kingSections = parseSectionsFromHtml(getMainBodyHtml(kingHtml));
+      await page.evaluate(async () => {
+        for (let y = 0; y < document.body.scrollHeight; y += 500) {
+          window.scrollTo(0, y);
+          await new Promise((r) => setTimeout(r, 120));
+        }
+        window.scrollTo(0, 0);
+      });
+      await page.waitForTimeout(800);
+
+      const rawSections = await page.evaluate(() => {
+        const main = document.querySelector('[role="main"]') || document.body;
+        const results = [];
+
+        main.querySelectorAll('section').forEach((sec) => {
+          const imgs = [];
+          const addImg = (u) => {
+            if (u && u.startsWith('http') && !u.includes('gstatic.com/images/icons') && !imgs.includes(u)) {
+              imgs.push(u);
+            }
+          };
+
+          sec.querySelectorAll('img').forEach((img) => {
+            addImg(img.currentSrc || img.getAttribute('src') || img.getAttribute('data-src') || '');
+          });
+
+          sec.querySelectorAll('*').forEach((el) => {
+            const bg = getComputedStyle(el).backgroundImage;
+            if (!bg || bg === 'none') return;
+            const m = bg.match(/url\(['"]?(https?:\/\/[^'")]+)['"]?\)/);
+            if (m) addImg(m[1]);
+          });
+
+          const headings = Array.from(sec.querySelectorAll('h1, h2, h3, h4'))
+            .map((h) => h.textContent.replace(/\s+/g, ' ').trim())
+            .filter(Boolean);
+
+          const texts = Array.from(sec.querySelectorAll('p, li'))
+            .map((p) => p.textContent.replace(/\s+/g, ' ').trim())
+            .filter((t) => t && !headings.includes(t));
+
+          const links = Array.from(sec.querySelectorAll('a[href]'))
+            .map((a) => ({
+              text: a.textContent.replace(/\s+/g, ' ').trim(),
+              href: a.getAttribute('href') || ''
+            }))
+            .filter((l) => l.href && !l.href.startsWith('#'));
+
+          if (imgs.length > 0 || headings.length > 0 || texts.length > 0) {
+            results.push({ imgs, headings, texts, links });
+          }
+        });
+
+        return results;
+      });
+
+      return rawSections.map((sec) => ({
+        images: sec.imgs.map((u) => upgradeGoogleImage(u, 1000)),
+        headings: sec.headings,
+        texts: sec.texts,
+        links: sec.links.map((l) => ({ text: l.text, href: cleanGoogleUrl(l.href) }))
+      }));
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function buildNewsItems(sections, fallbackUrl) {
+    const items = [];
+    let currentMonth = '最新情報';
+
+    for (const sec of sections) {
+      const h0 = sec.headings[0] || '';
+      const allText = `${h0} ${sec.texts.join(' ')}`.trim();
+      if (!allText || allText === '日麥共同娛樂') continue;
+
+      const monthOnly = allText.match(/^((?:20\d{2}\s*[年/.-]\s*)?\d{1,2}\s*月)(?:份|新聞|情報|資訊)?$/);
+      if (monthOnly && sec.images.length === 0) {
+        currentMonth = monthOnly[1].replace(/\s+/g, '');
+        continue;
+      }
+
+      const embeddedMonth = h0.match(/((?:20\d{2}\s*[年/.-]\s*)?\d{1,2}\s*月)/);
+      if (embeddedMonth) currentMonth = embeddedMonth[1].replace(/\s+/g, '');
+
+      const cardCount = Math.max(1, sec.images.length);
+      for (let i = 0; i < cardCount; i++) {
+        const title = sec.headings[i] || (i === 0 ? h0 : '') || sec.texts[i] || '日麥情報';
+        const body = sec.headings[i] ? (sec.texts[i] || '') : (i === 0 ? sec.texts.slice(1).join(' ') : '');
+        const linkObj = sec.links[i] || sec.links[0];
+
+        items.push({
+          month: currentMonth,
+          title,
+          text: body,
+          image: sec.images[i] || '',
+          link: linkObj ? linkObj.href : fallbackUrl
+        });
+      }
+    }
+    return items;
+  }
+
+  const animeSections = await scrapePageBlocks(resolvedLinks.anime);
+  const jpopSections = await scrapePageBlocks(resolvedLinks.jpop);
+  const aboutSections = await scrapePageBlocks(resolvedLinks.about);
+  const kingSections = await scrapePageBlocks(resolvedLinks.king);
+
   const kingItems = [];
   let currentEdition = '第二屆';
   let currentCategory = 'J-POP藝人';
@@ -359,16 +387,19 @@ async function main() {
     links: resolvedLinks,
     slides,
     news: {
-      anime: buildNewsItems(parseSectionsFromHtml(getMainBodyHtml(animeHtml)), resolvedLinks.anime),
-      jpop: buildNewsItems(parseSectionsFromHtml(getMainBodyHtml(jpopHtml)), resolvedLinks.jpop),
-      about: buildNewsItems(parseSectionsFromHtml(getMainBodyHtml(aboutHtml)), resolvedLinks.about)
+      anime: buildNewsItems(animeSections, resolvedLinks.anime),
+      jpop: buildNewsItems(jpopSections, resolvedLinks.jpop),
+      about: buildNewsItems(aboutSections, resolvedLinks.about)
     },
     king: kingItems
   };
 
-  fs.mkdirSync('data', { recursive: true });
   fs.writeFileSync('data/site-data.json', JSON.stringify(output, null, 2), 'utf-8');
-  console.log('Slides 1-4 mapping:', slides.map((s) => `#${s.order} ${s.title} => ${s.image}`));
+  console.log('Sync complete! Slides:', slides.map((s) => `${s.order}:${s.image}`));
+  await browser.close();
 }
 
-main();
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
