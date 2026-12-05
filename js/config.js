@@ -1,4 +1,19 @@
 window.JPMINE_CONFIG = {
+  // 填入允許編輯內容的 Google 帳號（可填多個）
+  adminEmails: [
+    '你的帳號@gmail.com'
+  ],
+
+  // 貼上從 Firebase 專案設定複製的 firebaseConfig
+  firebaseConfig: {
+    apiKey: '在此貼上你的_API_KEY',
+    authDomain: '在此貼上你的_PROJECT_ID.firebaseapp.com',
+    projectId: '在此貼上你的_PROJECT_ID',
+    storageBucket: '在此貼上你的_PROJECT_ID.firebasestorage.app',
+    messagingSenderId: '在此貼上你的_SENDER_ID',
+    appId: '在此貼上你的_APP_ID'
+  },
+
   baseUrl: 'https://sites.google.com/view/jpandmine/',
   fallbackLogo: './日麥商標.jpg',
   links: {
@@ -19,28 +34,32 @@ window.JPMINE_CONFIG = {
       tag: '聯名企劃',
       title: '日麥共同娛樂×動漫角推推 合作決定',
       description: '跨界連動企劃正式啟動！鎖定最新動漫角色推薦與專屬社群活動。',
-      image: './data/slide-1.jpg'
+      image: './日麥商標.jpg',
+      link: ''
     },
     {
       order: 2,
       tag: '角色登場',
       title: '日麥共同娛樂之象徵人物「日麥霸道總裁」誕生',
       description: '官方代表角色正式亮相，未來將於各項活動與社群企劃中與大家見面！',
-      image: './data/slide-2.jpg'
+      image: './日麥商標.jpg',
+      link: ''
     },
     {
       order: 3,
       tag: '人氣票選',
       title: '第二屆日麥盃人氣王進行中',
       description: '為你喜愛的角色與藝人應援！隨時前往「人氣王」分頁追蹤最新戰況與得獎名單。',
-      image: './data/slide-3.jpg'
+      image: './日麥商標.jpg',
+      link: ''
     },
     {
       order: 4,
       tag: '品牌升級',
       title: '商標已換新',
       description: '全新視覺識別系統上線，持續帶來更豐富的 J-POP 與動漫情報。',
-      image: './data/slide-4.jpg'
+      image: './日麥商標.jpg',
+      link: ''
     }
   ],
   pages: {
