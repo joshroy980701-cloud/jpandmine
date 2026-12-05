@@ -1,21 +1,16 @@
 window.JPMINE_CONFIG = {
-  // 填入允許編輯內容的 Google 帳號（可填多個）
-  adminEmails: [
-    '你的帳號@gmail.com'
-  ],
-
-  // 貼上從 Firebase 專案設定複製的 firebaseConfig
-  firebaseConfig: {
-    apiKey: '在此貼上你的_API_KEY',
-    authDomain: '在此貼上你的_PROJECT_ID.firebaseapp.com',
-    projectId: '在此貼上你的_PROJECT_ID',
-    storageBucket: '在此貼上你的_PROJECT_ID.firebasestorage.app',
-    messagingSenderId: '在此貼上你的_SENDER_ID',
-    appId: '在此貼上你的_APP_ID'
-  },
-
   baseUrl: 'https://sites.google.com/view/jpandmine/',
   fallbackLogo: './日麥商標.jpg',
+  admin: {
+    // 1. 請改成你的 Google 帳號信箱（只有此帳號登入才會開啟管理員模式）
+    email: '你的Gmail帳號@gmail.com',
+    // 2. 請貼上 Google Cloud Console 建立的 OAuth 2.0 用戶端 ID
+    googleClientId: '你的GOOGLE_CLIENT_ID.apps.googleusercontent.com',
+    // GitHub 倉庫資訊（用於將編輯後的圖片與內容直接寫回網站）
+    githubOwner: 'joshroy980701-cloud',
+    githubRepo: 'jpandmine',
+    githubBranch: 'main'
+  },
   links: {
     officialSite: 'https://sites.google.com/view/jpandmine/',
     supplementForm: 'https://sites.google.com/view/jpandmine/%E8%A1%A8%E5%96%AE%E5%8D%80',
@@ -34,32 +29,28 @@ window.JPMINE_CONFIG = {
       tag: '聯名企劃',
       title: '日麥共同娛樂×動漫角推推 合作決定',
       description: '跨界連動企劃正式啟動！鎖定最新動漫角色推薦與專屬社群活動。',
-      image: './日麥商標.jpg',
-      link: ''
+      image: './data/slide-1.jpg'
     },
     {
       order: 2,
       tag: '角色登場',
       title: '日麥共同娛樂之象徵人物「日麥霸道總裁」誕生',
       description: '官方代表角色正式亮相，未來將於各項活動與社群企劃中與大家見面！',
-      image: './日麥商標.jpg',
-      link: ''
+      image: './data/slide-2.jpg'
     },
     {
       order: 3,
       tag: '人氣票選',
       title: '第二屆日麥盃人氣王進行中',
       description: '為你喜愛的角色與藝人應援！隨時前往「人氣王」分頁追蹤最新戰況與得獎名單。',
-      image: './日麥商標.jpg',
-      link: ''
+      image: './data/slide-3.jpg'
     },
     {
       order: 4,
       tag: '品牌升級',
       title: '商標已換新',
       description: '全新視覺識別系統上線，持續帶來更豐富的 J-POP 與動漫情報。',
-      image: './日麥商標.jpg',
-      link: ''
+      image: './data/slide-4.jpg'
     }
   ],
   pages: {
