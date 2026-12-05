@@ -1,11 +1,11 @@
-const CACHE_NAME = 'jpmine-shell-v18';
+const CACHE_NAME = 'jpmine-shell-v19';
 const SHELL_ASSETS = [
   './',
   './index.html',
-  './css/style.css?v=18',
-  './js/config.js?v=18',
-  './js/app.js?v=18',
-  './manifest.json?v=18',
+  './css/style.css?v=19',
+  './js/config.js?v=19',
+  './js/app.js?v=19',
+  './manifest.json?v=19',
   './日麥商標.jpg',
   './IG.png',
   './Threads.png'
@@ -31,7 +31,13 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
-  if (event.request.url.includes('/data/')) {
+  const url = event.request.url;
+  if (
+    url.includes('/data/') ||
+    url.includes('firestore.googleapis.com') ||
+    url.includes('firebasestorage.googleapis.com') ||
+    url.includes('identitytoolkit.googleapis.com')
+  ) {
     event.respondWith(fetch(event.request, { cache: 'no-store' }));
     return;
   }
