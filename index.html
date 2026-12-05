@@ -9,11 +9,12 @@
   <link rel="icon" href="./日麥商標.jpg" type="image/jpeg" />
   <link rel="shortcut icon" href="./日麥商標.jpg" type="image/jpeg" />
   <link rel="apple-touch-icon" href="./日麥商標.jpg" />
-  <link rel="manifest" href="./manifest.json?v=15" />
+  <link rel="manifest" href="./manifest.json?v=18" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/style.css?v=15" />
+  <link rel="stylesheet" href="./css/style.css?v=18" />
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
   <header class="app-header">
@@ -27,7 +28,14 @@
       <span class="brand-logo-fallback" style="display:none;">日麥</span>
       <span class="brand-title">日麥共同娛樂</span>
     </button>
-    <span id="headerStatusBadge" class="header-badge">首頁</span>
+
+    <div class="header-right-group">
+      <button id="adminTriggerBtn" class="header-admin-btn pill-btn" aria-label="Google 帳號管理員登入">
+        <span id="adminTriggerIcon">🔐</span>
+        <span id="adminTriggerText">登入</span>
+      </button>
+      <span id="headerStatusBadge" class="header-badge">首頁</span>
+    </div>
   </header>
 
   <main class="app-main">
@@ -45,7 +53,12 @@
           <div class="carousel-dots" id="carouselDots" role="tablist"></div>
         </div>
         <div class="carousel-caption-box" aria-live="polite">
-          <span class="caption-tag" id="captionTag">最新公告</span>
+          <div class="caption-top-row">
+            <span class="caption-tag" id="captionTag">最新公告</span>
+            <button id="adminQuickCarouselBtn" class="admin-inline-edit-btn pill-btn" style="display:none;" type="button">
+              ✏️ 編輯輪播圖文
+            </button>
+          </div>
           <h2 class="caption-title" id="captionTitle">載入中...</h2>
           <p class="caption-desc" id="captionDesc"></p>
         </div>
@@ -143,6 +156,7 @@
         <div class="reader-toolbar">
           <span id="newsCurrentLabel" class="reader-label">日麥歷年新聞 — 動漫</span>
           <div class="reader-actions">
+            <button id="adminQuickNewsBtn" class="admin-inline-edit-btn pill-btn" style="display:none;" type="button">✏️ 管理新聞</button>
             <button id="newsRefreshBtn" class="reader-icon-btn pill-btn" title="重新整理">↻</button>
             <a id="newsExternalOpen" class="reader-open-btn pill-btn" href="#" target="_blank" rel="noopener noreferrer">原網頁 ↗</a>
           </div>
@@ -162,6 +176,7 @@
         <div class="reader-toolbar">
           <span class="reader-label">🏆 日麥盃人氣王 — 得獎名單</span>
           <div class="reader-actions">
+            <button id="adminQuickKingBtn" class="admin-inline-edit-btn pill-btn" style="display:none;" type="button">✏️ 管理名單</button>
             <button id="kingRefreshBtn" class="reader-icon-btn pill-btn" title="重新整理">↻</button>
             <a id="kingExternalOpen" class="reader-open-btn pill-btn" href="#" target="_blank" rel="noopener noreferrer">原網頁 ↗</a>
           </div>
@@ -195,6 +210,122 @@
     </section>
   </main>
 
+  <!-- ==================== Google 帳號登入驗證彈窗 ==================== -->
+  <div id="adminLoginModal" class="modal-backdrop" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="loginModalTitle">
+    <div class="modal-card login-modal-card">
+      <div class="modal-header">
+        <h2 id="loginModalTitle" class="modal-title">🔐 管理員 Google 帳號登入</h2>
+        <button id="closeLoginModalBtn" class="modal-close-btn pill-btn" type="button" aria-label="關閉">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-desc">請使用指定的管理員 Google 帳號登入，驗證通過後即可開啟管理員編輯模式。</p>
+        <div id="googleSignInBtnContainer" class="gsi-btn-wrap"></div>
+        <div id="loginStatusMsg" class="status-banner" style="display:none;"></div>
+        <button id="adminSignOutBtn" class="compact-action-btn secondary pill-btn" style="display:none; width:100%; margin-top:10px;" type="button">
+          登出目前 Google 帳號
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 管理員全站內容編輯面板 ==================== -->
+  <div id="adminEditorModal" class="modal-backdrop" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="editorModalTitle">
+    <div class="modal-card editor-modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="editorModalTitle" class="modal-title">👑 管理員編輯模式</h2>
+          <p id="adminAccountDisplay" class="modal-sub-account"></p>
+        </div>
+        <div class="header-right-group">
+          <button id="adminLogoutFromEditorBtn" class="reader-open-btn pill-btn" style="background:#ffe3f1; color:#b32668;" type="button">登出</button>
+          <button id="closeEditorModalBtn" class="modal-close-btn pill-btn" type="button" aria-label="關閉">✕</button>
+        </div>
+      </div>
+
+      <div class="admin-tabs" role="tablist">
+        <button class="admin-tab active pill-btn" type="button" data-admin-tab="slides">🖼️ 輪播圖文</button>
+        <button class="admin-tab pill-btn" type="button" data-admin-tab="news">📰 新聞</button>
+        <button class="admin-tab pill-btn" type="button" data-admin-tab="king">🏆 人氣王</button>
+        <button class="admin-tab pill-btn" type="button" data-admin-tab="settings">⚙️ 連結與發布</button>
+      </div>
+
+      <div class="modal-body editor-scroll-body">
+        <!-- 分頁 1：輪播 1～4 編輯 -->
+        <div id="admin-pane-slides" class="admin-pane active"></div>
+
+        <!-- 分頁 2：新聞編輯 -->
+        <div id="admin-pane-news" class="admin-pane">
+          <div class="admin-toolbar-row">
+            <select id="adminNewsCatSelect" class="pill-select">
+              <option value="anime">動漫新聞</option>
+              <option value="jpop">J-POP 新聞</option>
+              <option value="about">關於日麥</option>
+            </select>
+            <button id="adminAddNewsBtn" class="compact-action-btn primary pill-btn" type="button">＋ 新增文章</button>
+          </div>
+          <div id="adminNewsList"></div>
+        </div>
+
+        <!-- 分頁 3：人氣王編輯 -->
+        <div id="admin-pane-king" class="admin-pane">
+          <div class="admin-toolbar-row">
+            <span class="admin-hint-text">編輯各屆得獎名單與圖片</span>
+            <button id="adminAddKingBtn" class="compact-action-btn primary pill-btn" type="button">＋ 新增名單</button>
+          </div>
+          <div id="adminKingList"></div>
+        </div>
+
+        <!-- 分頁 4：連結與 GitHub 自動發布設定 -->
+        <div id="admin-pane-settings" class="admin-pane">
+          <div class="admin-item-card">
+            <h3 class="admin-card-heading">🔗 官方按鈕與社群連結</h3>
+            <label class="admin-label">補充表單連結
+              <input id="adminLinkForm" class="admin-input" type="url" />
+            </label>
+            <label class="admin-label">官方網站連結
+              <input id="adminLinkSite" class="admin-input" type="url" />
+            </label>
+            <label class="admin-label">Instagram 連結
+              <input id="adminLinkIg" class="admin-input" type="url" />
+            </label>
+            <label class="admin-label">Threads 連結
+              <input id="adminLinkThreads" class="admin-input" type="url" />
+            </label>
+          </div>
+
+          <div class="admin-item-card">
+            <h3 class="admin-card-heading">🚀 全站自動發布設定（讓所有訪客看到修改）</h3>
+            <p class="admin-hint-text">填入一次 GitHub Personal Access Token（需勾選 repo 權限），按下「儲存並發布全站」即可將上傳的圖片與文字自動寫入 GitHub 網站。</p>
+            <label class="admin-label">GitHub Token（僅儲存在你的手機/電腦瀏覽器）
+              <input id="adminGhTokenInput" class="admin-input" type="password" placeholder="ghp_xxxxxxxxxxxx 或 github_pat_xxxx" />
+            </label>
+            <div class="admin-grid-2">
+              <label class="admin-label">GitHub 帳號
+                <input id="adminGhOwnerInput" class="admin-input" type="text" />
+              </label>
+              <label class="admin-label">倉庫名稱
+                <input id="adminGhRepoInput" class="admin-input" type="text" />
+              </label>
+            </div>
+            <label class="admin-label">分支名稱
+              <input id="adminGhBranchInput" class="admin-input" type="text" value="main" />
+            </label>
+          </div>
+
+          <div class="admin-grid-2">
+            <button id="adminExportJsonBtn" class="compact-action-btn secondary pill-btn" type="button">📥 下載 site-data.json</button>
+            <button id="adminResetDraftBtn" class="compact-action-btn secondary pill-btn" type="button">🔄 清除本地草稿</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <span id="adminSaveStatus" class="save-status-text"></span>
+        <button id="adminSavePublishBtn" class="compact-action-btn primary pill-btn" type="button">💾 儲存並發布全站</button>
+      </div>
+    </div>
+  </div>
+
   <nav class="bottom-nav" aria-label="主導覽列">
     <button class="nav-item active pill-btn" data-target="home" aria-current="page">
       <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
@@ -218,7 +349,7 @@
     </button>
   </nav>
 
-   <script src="./js/config.js?v=18"></script>
-  <script type="module" src="./js/app.js?v=18"></script>
+  <script src="./js/config.js?v=18"></script>
+  <script src="./js/app.js?v=18" defer></script>
 </body>
 </html>
