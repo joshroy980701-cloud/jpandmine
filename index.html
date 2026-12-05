@@ -9,11 +9,11 @@
   <link rel="icon" href="./日麥商標.jpg" type="image/jpeg" />
   <link rel="shortcut icon" href="./日麥商標.jpg" type="image/jpeg" />
   <link rel="apple-touch-icon" href="./日麥商標.jpg" />
-  <link rel="manifest" href="./manifest.json?v=17" />
+  <link rel="manifest" href="./manifest.json?v=18" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/style.css?v=17" />
+  <link rel="stylesheet" href="./css/style.css?v=18" />
 </head>
 <body>
   <header class="app-header">
@@ -27,12 +27,31 @@
       <span class="brand-logo-fallback" style="display:none;">日麥</span>
       <span class="brand-title">日麥共同娛樂</span>
     </button>
-    <span id="headerStatusBadge" class="header-badge">首頁</span>
+
+    <div class="header-right-group">
+      <span id="headerStatusBadge" class="header-badge">首頁</span>
+      <button id="authTriggerBtn" class="header-auth-btn pill-btn" aria-label="Google 帳號登入">
+        <img id="authBtnAvatar" class="auth-avatar" src="" alt="" style="display:none;" />
+        <span id="authBtnText">登入</span>
+      </button>
+    </div>
   </header>
 
   <main class="app-main">
     <!-- ==================== 頁面 1：首頁 ==================== -->
     <section id="view-home" class="page-view active" aria-label="首頁">
+      <!-- 管理員專屬快捷工具列（僅管理員帳號登入後顯示） -->
+      <div id="adminQuickEditBar" class="admin-quick-bar" style="display:none;">
+        <div class="admin-bar-info">
+          <span class="admin-crown-badge">👑 管理員模式</span>
+          <span id="adminEmailLabel" class="admin-email-text"></span>
+        </div>
+        <div class="admin-bar-actions">
+          <button id="openAdminEditorBtn" class="admin-edit-btn pill-btn">✏️ 編輯輪播與內容</button>
+          <button id="adminLogoutBtn" class="admin-logout-btn pill-btn">登出</button>
+        </div>
+      </div>
+
       <div class="card carousel-card">
         <div class="carousel-viewport" id="carouselViewport">
           <div class="carousel-track" id="carouselTrack">
@@ -45,7 +64,10 @@
           <div class="carousel-dots" id="carouselDots" role="tablist"></div>
         </div>
         <div class="carousel-caption-box" aria-live="polite">
-          <span class="caption-tag" id="captionTag">最新公告</span>
+          <div class="caption-top-row">
+            <span class="caption-tag" id="captionTag">最新公告</span>
+            <a id="captionLinkBtn" class="caption-link-pill pill-btn" href="#" target="_blank" rel="noopener noreferrer" style="display:none;">查看詳情 ↗</a>
+          </div>
           <h2 class="caption-title" id="captionTitle">載入中...</h2>
           <p class="caption-desc" id="captionDesc"></p>
         </div>
@@ -195,6 +217,71 @@
     </section>
   </main>
 
+  <!-- ==================== 管理員內容編輯器視窗 ==================== -->
+  <div id="adminEditorModal" class="modal-backdrop" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="adminModalTitle">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <div>
+          <h2 id="adminModalTitle" class="modal-title">✏️ 編輯輪播圖片與網站內容</h2>
+          <span id="cloudSyncBadge" class="cloud-badge">正在檢查雲端連線...</span>
+        </div>
+        <button id="closeAdminModalBtn" class="modal-close-btn pill-btn" aria-label="關閉">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="editor-section-head">
+          <h3>🖼️ 首頁輪播圖文（依序編號 1 ～ 4）</h3>
+          <button id="addSlideBtn" type="button" class="editor-add-btn pill-btn">＋ 新增一則</button>
+        </div>
+        <div id="adminSlidesList" class="admin-slides-list"></div>
+
+        <div class="editor-section-head" style="margin-top:18px;">
+          <h3>🔗 首頁按鈕與社群連結設定</h3>
+        </div>
+        <div class="editor-links-card">
+          <label class="editor-field">
+            <span>補充表單網址</span>
+            <input type="url" id="editFormUrl" placeholder="https://..." />
+          </label>
+          <label class="editor-field">
+            <span>官方網站網址</span>
+            <input type="url" id="editSiteUrl" placeholder="https://..." />
+          </label>
+          <label class="editor-field">
+            <span>Instagram 網址</span>
+            <input type="url" id="editIgUrl" placeholder="https://..." />
+          </label>
+          <label class="editor-field">
+            <span>Threads 網址</span>
+            <input type="url" id="editThreadsUrl" placeholder="https://..." />
+          </label>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button id="cancelAdminChangesBtn" type="button" class="modal-cancel-btn pill-btn">取消</button>
+        <button id="saveAdminChangesBtn" type="button" class="modal-save-btn pill-btn">💾 儲存並發布</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 非管理員帳號提示視窗 ==================== -->
+  <div id="visitorAccountModal" class="modal-backdrop" style="display:none;" role="dialog" aria-modal="true">
+    <div class="modal-sheet modal-sheet-compact">
+      <div class="modal-header">
+        <h2 class="modal-title">Google 帳號狀態</h2>
+        <button id="closeVisitorModalBtn" class="modal-close-btn pill-btn">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="visitor-msg">目前已登入：<strong id="visitorEmailText"></strong></p>
+        <p class="visitor-sub">此帳號非管理員帳號，僅具備瀏覽權限。若需編輯輪播與內容，請切換為管理員的 Google 帳號。</p>
+      </div>
+      <div class="modal-footer">
+        <button id="visitorLogoutBtn" type="button" class="modal-save-btn pill-btn">登出帳號</button>
+      </div>
+    </div>
+  </div>
+
   <nav class="bottom-nav" aria-label="主導覽列">
     <button class="nav-item active pill-btn" data-target="home" aria-current="page">
       <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
@@ -218,7 +305,12 @@
     </button>
   </nav>
 
-  <script src="./js/config.js?v=17"></script>
-  <script src="./js/app.js?v=17" defer></script>
+  <!-- Firebase Compat SDK（Google 帳號登入 + Cloud Firestore） -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+
+  <script src="./js/config.js?v=18"></script>
+  <script src="./js/app.js?v=18" defer></script>
 </body>
 </html>
