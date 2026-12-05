@@ -3,132 +3,222 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#080a0f" />
-  <title>ACG × J-POP 速報</title>
-  <link rel="manifest" href="./manifest.json" />
-  <link rel="icon" href="./icon.png" type="image/png" />
-  <link rel="apple-touch-icon" href="./icon.png" />
+  <meta name="theme-color" content="#FF77B7" />
+  <meta name="description" content="日麥共同娛樂 — 動漫、J-POP、聲優生日與來台演唱會資訊整合平台" />
+  <title>日麥共同娛樂 | JP &amp; Mine Entertainment</title>
+  <link rel="icon" href="./日麥商標.jpg" type="image/jpeg" />
+  <link rel="shortcut icon" href="./日麥商標.jpg" type="image/jpeg" />
+  <link rel="apple-touch-icon" href="./日麥商標.jpg" />
+  <link rel="manifest" href="./manifest.json?v=15" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css?v=21" />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./css/style.css?v=15" />
 </head>
 <body>
-  <div class="app-shell">
-    <header class="app-header">
-      <div class="header-top">
-        <div class="brand">
-          <span class="brand-dot"></span>
-          <h1 id="app-brand-title">ACG × J-POP</h1>
-          <span class="hz-badge" id="hz-badge">-- Hz</span>
+  <header class="app-header">
+    <button id="headerBackBtn" class="header-brand pill-btn" aria-label="日麥共同娛樂首頁">
+      <img
+        src="./日麥商標.jpg"
+        alt="日麥商標"
+        class="brand-logo"
+        onerror="this.style.display='none'; this.nextElementSibling.style.display='grid';"
+      />
+      <span class="brand-logo-fallback" style="display:none;">日麥</span>
+      <span class="brand-title">日麥共同娛樂</span>
+    </button>
+    <span id="headerStatusBadge" class="header-badge">首頁</span>
+  </header>
+
+  <main class="app-main">
+    <!-- ==================== 頁面 1：首頁 ==================== -->
+    <section id="view-home" class="page-view active" aria-label="首頁">
+      <div class="card carousel-card">
+        <div class="carousel-viewport" id="carouselViewport">
+          <div class="carousel-track" id="carouselTrack">
+            <div class="carousel-slide">
+              <div class="skeleton-loader carousel-skeleton"><span>正在載入官方輪播海報...</span></div>
+            </div>
+          </div>
+          <button class="carousel-arrow prev pill-btn" id="carouselPrev" aria-label="上一張">‹</button>
+          <button class="carousel-arrow next pill-btn" id="carouselNext" aria-label="下一張">›</button>
+          <div class="carousel-dots" id="carouselDots" role="tablist"></div>
         </div>
-        <div class="header-actions" id="header-actions">
-          <button class="icon-btn" id="btn-rss-settings" aria-label="設定">⚙️</button>
+        <div class="carousel-caption-box" aria-live="polite">
+          <span class="caption-tag" id="captionTag">最新公告</span>
+          <h2 class="caption-title" id="captionTitle">載入中...</h2>
+          <p class="caption-desc" id="captionDesc"></p>
         </div>
       </div>
 
-      <div class="search-bar" id="search-bar-wrap">
-        <input type="search" id="search-input" placeholder="搜尋新番、續作、CWT/FF 場次、演唱會、藝人..." autocomplete="off" />
-        <button type="button" class="search-clear hidden" id="btn-clear-search" aria-label="清除">✕</button>
+      <!-- 雙 Google 日曆區塊 -->
+      <div class="calendar-grid">
+        <article class="card calendar-card">
+          <div class="card-header">
+            <h2 class="card-title">📅 生日一覽</h2>
+            <p class="card-subtitle">每日壽星自動同步（Google 日曆）</p>
+          </div>
+          <div class="legend-group" aria-label="生日分類顏色說明">
+            <span class="legend-pill">🟦 J-POP 藝人</span>
+            <span class="legend-pill">🟨 動漫角色</span>
+            <span class="legend-pill">🟪 聲優</span>
+          </div>
+          <div class="iframe-wrapper lazy-frame" data-calendar-key="birthdayCalendarUrl" data-title="生日一覽 Google 日曆">
+            <div class="skeleton-loader"><span>日曆載入中...</span></div>
+          </div>
+        </article>
+
+        <article class="card calendar-card">
+          <div class="card-header">
+            <h2 class="card-title">🎤 J-POP 來台演唱資訊</h2>
+            <p class="card-subtitle">最新場次與售票日程（Google 日曆）</p>
+          </div>
+          <div class="legend-group">
+            <span class="legend-pill">✨ 點擊活動可查看場地與時間</span>
+          </div>
+          <div class="iframe-wrapper lazy-frame" data-calendar-key="concertCalendarUrl" data-title="J-POP 來台演唱資訊日曆">
+            <div class="skeleton-loader"><span>日曆載入中...</span></div>
+          </div>
+        </article>
       </div>
 
-      <nav class="category-tabs" id="category-tabs">
-        <button class="tab active" data-category="all">全部</button>
-        <button class="tab" data-category="anime">動漫</button>
-        <button class="tab" data-category="cosplay">Cosplay</button>
-        <button class="tab" data-category="jpop">J-POP</button>
-        <button class="tab" data-category="tool" id="tab-tool">宅宅倒數</button>
-      </nav>
-    </header>
+      <!-- 膠囊功能按鈕：補充表單 & 官方網站 -->
+      <div class="compact-btn-row">
+        <a id="btnFormLink" class="compact-action-btn primary pill-btn" href="#" target="_blank" rel="noopener noreferrer">
+          <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+          </svg>
+          <span>補充表單</span>
+        </a>
 
-    <!-- 情報閱讀主視窗 -->
-    <main class="scroll-viewport" id="scroll-viewport">
-      <div class="scroll-content" id="scroll-content">
-        <div class="status-banner" id="status-banner">
-          <span class="status-left"><span class="status-dot"></span><span>正在初始化精選情報...</span></span>
+        <a id="btnSiteLink" class="compact-action-btn secondary pill-btn" href="#" target="_blank" rel="noopener noreferrer">
+          <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9" />
+          </svg>
+          <span>官方網站</span>
+        </a>
+      </div>
+
+      <!-- 膠囊官方社群按鈕列：IG.png & Threads.png -->
+      <div class="compact-social-row">
+        <a id="btnInstagram" class="social-pill ig pill-btn" href="#" target="_blank" rel="noopener noreferrer">
+          <img
+            src="./IG.png"
+            alt="Instagram"
+            width="26"
+            height="26"
+            class="pill-icon-img"
+            onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-grid';"
+          />
+          <span class="pill-badge" style="display:none;">IG</span>
+          <span class="pill-text">@jpandmine</span>
+          <span class="pill-arrow">↗</span>
+        </a>
+
+        <a id="btnThreads" class="social-pill threads pill-btn" href="#" target="_blank" rel="noopener noreferrer">
+          <img
+            src="./Threads.png"
+            alt="Threads"
+            width="26"
+            height="26"
+            class="pill-icon-img"
+            onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-grid';"
+          />
+          <span class="pill-badge" style="display:none;">@</span>
+          <span class="pill-text">Threads</span>
+          <span class="pill-arrow">↗</span>
+        </a>
+      </div>
+    </section>
+
+    <!-- ==================== 頁面 2：新聞 ==================== -->
+    <section id="view-news" class="page-view" aria-label="新聞">
+      <div class="sub-tabs" role="tablist" aria-label="新聞分類分頁">
+        <button class="sub-tab active pill-btn" role="tab" aria-selected="true" data-news-tab="anime">動漫</button>
+        <button class="sub-tab pill-btn" role="tab" aria-selected="false" data-news-tab="jpop">J-POP</button>
+        <button class="sub-tab pill-btn" role="tab" aria-selected="false" data-news-tab="about">關於日麥</button>
+      </div>
+
+      <div class="reader-shell">
+        <div class="reader-toolbar">
+          <span id="newsCurrentLabel" class="reader-label">日麥歷年新聞 — 動漫</span>
+          <div class="reader-actions">
+            <button id="newsRefreshBtn" class="reader-icon-btn pill-btn" title="重新整理">↻</button>
+            <a id="newsExternalOpen" class="reader-open-btn pill-btn" href="#" target="_blank" rel="noopener noreferrer">原網頁 ↗</a>
+          </div>
         </div>
-        <section class="news-list" id="news-list"></section>
+
+        <div id="newsMonthBar" class="month-filter-bar" aria-label="依月份篩選新聞"></div>
+
+        <div id="reader-news-anime" class="reader-pane active"></div>
+        <div id="reader-news-jpop" class="reader-pane"></div>
+        <div id="reader-news-about" class="reader-pane"></div>
       </div>
-    </main>
+    </section>
 
-    <!-- 整合專案視窗 -->
-    <section class="scroll-viewport tool-viewport hidden" id="tool-viewport"></section>
+    <!-- ==================== 頁面 3：人氣王 ==================== -->
+    <section id="view-king" class="page-view" aria-label="人氣王">
+      <div class="reader-shell">
+        <div class="reader-toolbar">
+          <span class="reader-label">🏆 日麥盃人氣王 — 得獎名單</span>
+          <div class="reader-actions">
+            <button id="kingRefreshBtn" class="reader-icon-btn pill-btn" title="重新整理">↻</button>
+            <a id="kingExternalOpen" class="reader-open-btn pill-btn" href="#" target="_blank" rel="noopener noreferrer">原網頁 ↗</a>
+          </div>
+        </div>
 
-    <button class="btn-top hidden" id="btn-top" aria-label="回到頂部">↑</button>
-  </div>
+        <div class="king-filter-bar">
+          <div class="select-pill-wrap">
+            <label for="kingEditionSelect" class="sr-only">依屆數篩選</label>
+            <select id="kingEditionSelect" class="pill-select" aria-label="依屆數篩選">
+              <option value="ALL">📅 全部屆數</option>
+              <option value="第二屆">🏆 第二屆日麥盃</option>
+              <option value="第一屆">🏅 第一屆日麥盃</option>
+            </select>
+          </div>
 
-  <dialog class="rss-modal" id="rss-modal">
-    <div class="modal-header">
-      <h2>訂閱來源與 App 設定</h2>
-      <button class="icon-btn" id="btn-close-modal" aria-label="關閉">✕</button>
-    </div>
+          <div class="select-pill-wrap">
+            <label for="kingTypeSelect" class="sr-only">依人氣王類型篩選</label>
+            <select id="kingTypeSelect" class="pill-select" aria-label="依人氣王類型篩選">
+              <option value="ALL">✨ 全部類型</option>
+              <option value="J-POP藝人">🎤 J-POP藝人</option>
+              <option value="動漫角色">🌟 動漫角色</option>
+              <option value="動漫情侶">💕 動漫情侶</option>
+              <option value="動漫作品">🎬 動漫作品</option>
+              <option value="每日一首" data-second-only="true">🎵 每日一首（第二屆限定）</option>
+            </select>
+          </div>
+        </div>
 
-    <div class="modal-sync-bar">
-      <span id="modal-sync-status">本機模式（登入 Google 可同步設定、來源與工具資料）</span>
-      <button type="button" class="pill-btn is-sync" id="btn-modal-sync-now">↻ 立即同步</button>
-    </div>
+        <div id="reader-king-list" class="reader-pane active"></div>
+      </div>
+    </section>
+  </main>
 
-    <div class="modal-section-title">App 偏好設定（自動跨裝置同步）</div>
-    <div class="settings-grid">
-      <label class="setting-row">
-        <span>App 顯示標題</span>
-        <input type="text" id="set-app-title" maxlength="24" placeholder="ACG × J-POP" />
-      </label>
-      <label class="setting-row">
-        <span>整合工具分頁名稱</span>
-        <input type="text" id="set-tool-title" maxlength="12" placeholder="宅宅倒數" />
-      </label>
-      <label class="setting-row">
-        <span>預設開啟分頁</span>
-        <select id="set-default-cat">
-          <option value="all">全部情報</option>
-          <option value="anime">動漫</option>
-          <option value="cosplay">Cosplay</option>
-          <option value="jpop">J-POP</option>
-          <option value="tool">宅宅倒數</option>
-          <option value="saved">已收藏</option>
-        </select>
-      </label>
-      <label class="setting-row">
-        <span>閱讀器預設字級</span>
-        <select id="set-font-idx">
-          <option value="0">緊湊（0.90rem）</option>
-          <option value="1">標準（0.96rem）</option>
-          <option value="2">大字（1.06rem）</option>
-        </select>
-      </label>
-      <label class="setting-row">
-        <span>收藏時自動下載離線全文</span>
-        <input type="checkbox" class="toggle-switch" id="set-auto-offline" checked />
-      </label>
-    </div>
+  <nav class="bottom-nav" aria-label="主導覽列">
+    <button class="nav-item active pill-btn" data-target="home" aria-current="page">
+      <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+      </svg>
+      <span>首頁</span>
+    </button>
 
-    <div class="modal-section-head">
-      <span class="modal-section-title" style="margin:0">RSS 訂閱來源</span>
-      <button type="button" class="pill-btn" id="btn-reset-sources">恢復預設</button>
-    </div>
-    <form class="rss-form" id="add-rss-form">
-      <select id="rss-category" required>
-        <option value="anime">日本動漫</option>
-        <option value="cosplay">台灣 Cosplay</option>
-        <option value="jpop">J-POP 藝人</option>
-      </select>
-      <input type="text" id="rss-name" placeholder="來源名稱（例：巴哈姆特 GNN）" required />
-      <input type="url" id="rss-url" placeholder="貼上 RSS 網址 (https://...)" required />
-      <button type="submit" class="btn-primary">＋ 新增訂閱來源</button>
-    </form>
-    <ul class="rss-source-list" id="rss-source-list"></ul>
+    <button class="nav-item pill-btn" data-target="news">
+      <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" />
+      </svg>
+      <span>新聞</span>
+    </button>
 
-    <div class="icon-tools-box">
-      <label class="pill-btn is-read" style="cursor:pointer">🖼️ 轉檔 512×512 PNG<input type="file" id="icon-resizer-input" accept="image/*" hidden /></label>
-      <button type="button" class="pill-btn is-sync" id="btn-gen-default-icon">✨ 產生預設 PNG</button>
-    </div>
-  </dialog>
+    <button class="nav-item pill-btn" data-target="king">
+      <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
+      </svg>
+      <span>人氣王</span>
+    </button>
+  </nav>
 
-  <script>
-    if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {}));
-  </script>
-  <script src="./tool-module.js?v=21" defer></script>
-  <script src="./app.js?v=21" defer></script>
+  <script src="./js/config.js?v=15"></script>
+  <script src="./js/app.js?v=15" defer></script>
 </body>
 </html>
