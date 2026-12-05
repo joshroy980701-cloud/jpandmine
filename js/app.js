@@ -131,7 +131,7 @@ document.addEventListener('DOMContentLoaded', () => {
     slides.forEach((s, i) => {
       const slide = document.createElement('div');
       slide.className = 'carousel-slide';
-      const imgUrl = s.image.startsWith('./data/') ? `${s.image}?v=12` : s.image;
+            const imgUrl = s.image.startsWith('./data/') ? `${s.image}?v=15` : s.image;
       slide.appendChild(makeImg(imgUrl, s.title, i === 0));
       track.appendChild(slide);
 
