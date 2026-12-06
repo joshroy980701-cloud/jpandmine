@@ -959,4 +959,4 @@ const switchPage = (target) => {
 
 navBtns.forEach((b) => { b.onclick = () => switchPage(b.dataset.target); });
 $('headerBackBtn').onclick = () => switchPage('home');
-navigator.serviceWorker?.register('./sw.js?v=19').catch(() => {});
+navigator.serviceWorker?.register('./sw.js?v=19').catch(() => {}); 
