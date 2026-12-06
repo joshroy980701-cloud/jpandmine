@@ -20,6 +20,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
+      - run: npm install --no-save playwright-core
       - run: node scripts/sync-site.mjs
       - run: |
           git config user.name "github-actions[bot]"
