@@ -2,16 +2,17 @@ window.JPMINE_CONFIG = {
   baseUrl: 'https://sites.google.com/view/jpandmine/',
   fallbackLogo: './日麥商標.jpg',
   // 1. 請填入你在 Firebase 建立的管理員登入信箱（只有此帳號可進入管理員模式並寫入資料）
-  adminEmail: '你的管理員信箱@example.com',
+  adminEmail: 'joshroy980701@gmail.com',
   // 2. 請貼上 Firebase Console「專案設定 → 您的應用程式」取得的 firebaseConfig
-  firebaseConfig: {
-    apiKey: '你的_API_KEY',
-    authDomain: '你的專案ID.firebaseapp.com',
-    projectId: '你的專案ID',
-    storageBucket: '你的專案ID.firebasestorage.app',
-    messagingSenderId: '你的_SENDER_ID',
-    appId: '你的_APP_ID'
-  },
+  const firebaseConfig = {
+  apiKey: "AIzaSyBVcBBOKPVCwb5X7TmebQkDnFDvi4lPgu0",
+  authDomain: "jpandmine-7325b.firebaseapp.com",
+  projectId: "jpandmine-7325b",
+  storageBucket: "jpandmine-7325b.firebasestorage.app",
+  messagingSenderId: "894601127537",
+  appId: "1:894601127537:web:36c3feedacf7f99be65dd0",
+  measurementId: "G-5XEVKF3MKH"
+};
   links: {
     officialSite: 'https://sites.google.com/view/jpandmine/',
     supplementForm: 'https://sites.google.com/view/jpandmine/%E8%A1%A8%E5%96%AE%E5%8D%80',
