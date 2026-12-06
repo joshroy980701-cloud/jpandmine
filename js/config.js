@@ -2,18 +2,15 @@ window.JPMINE_CONFIG = {
   baseUrl: 'https://sites.google.com/view/jpandmine/',
   fallbackLogo: './日麥商標.jpg',
   // 1. 請填入你在 Firebase 建立的管理員登入信箱（只有此帳號可進入管理員模式並寫入資料）
-  adminEmail: 'joshroy980701@gmail.com',
+  adminEmail: '你的管理員信箱@example.com',
   // 2. 請貼上 Firebase Console「專案設定 → 您的應用程式」取得的 firebaseConfig
-  const firebaseConfig = {
-  apiKey: "AIzaSyADmsiPXV8K2pTch5_mO5VUFzYTu_210NM",
-  authDomain: "otaku-pulse.firebaseapp.com",
-  projectId: "otaku-pulse",
-  storageBucket: "otaku-pulse.firebasestorage.app",
-  messagingSenderId: "444762943616",
-  appId: "1:444762943616:web:0e8e795c7f8e2edf553665",
-  measurementId: "G-TWE8V2DN2Y"
-};
-//
+  firebaseConfig: {
+    apiKey: '你的_API_KEY',
+    authDomain: '你的專案ID.firebaseapp.com',
+    projectId: '你的專案ID',
+    storageBucket: '你的專案ID.firebasestorage.app',
+    messagingSenderId: '你的_SENDER_ID',
+    appId: '你的_APP_ID'
   },
   links: {
     officialSite: 'https://sites.google.com/view/jpandmine/',
