@@ -1,9 +1,7 @@
 window.JPMINE_CONFIG = {
   baseUrl: 'https://sites.google.com/view/jpandmine/',
   fallbackLogo: './日麥商標.jpg',
-  // 1. 請填入你在 Firebase 建立的管理員登入信箱（只有此帳號可進入管理員模式並寫入資料）
   adminEmail: 'joshroy980701@gmail.com',
-  // 2. 請貼上 Firebase Console「專案設定 → 您的應用程式」取得的 firebaseConfig
   const firebaseConfig = {
   apiKey: "AIzaSyBVcBBOKPVCwb5X7TmebQkDnFDvi4lPgu0",
   authDomain: "jpandmine-7325b.firebaseapp.com",
