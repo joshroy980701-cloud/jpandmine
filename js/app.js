@@ -12,12 +12,6 @@ import {
   setDoc,
   onSnapshot
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
-import {
-  getStorage,
-  ref as storageRef,
-  uploadString,
-  getDownloadURL
-} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-storage.js';
 
 const cfg = window.JPMINE_CONFIG;
 const $ = (id) => document.getElementById(id);
@@ -32,7 +26,6 @@ let currentAdminUser = null;
 let draftData = null;
 let dataBust = Date.now();
 
-// 初始化 Firebase 服務
 const hasValidFirebase =
   Boolean(cfg.firebaseConfig?.apiKey) &&
   !cfg.firebaseConfig.apiKey.includes('你的_API_KEY');
@@ -40,14 +33,12 @@ const hasValidFirebase =
 let fbApp = null;
 let auth = null;
 let db = null;
-let storage = null;
 
 if (hasValidFirebase) {
   try {
     fbApp = initializeApp(cfg.firebaseConfig);
     auth = getAuth(fbApp);
     db = getFirestore(fbApp);
-    storage = getStorage(fbApp);
   } catch (err) {
     console.error('Firebase init error:', err);
   }
@@ -113,7 +104,7 @@ const makeImg = (raw, alt, eager = false) => {
 
   let triedProxy = false;
   img.onerror = () => {
-    if (!triedProxy && src.startsWith('http') && !src.includes('firebasestorage.googleapis.com')) {
+    if (!triedProxy && src.startsWith('http')) {
       triedProxy = true;
       img.src = `https://wsrv.nl/?url=${encodeURIComponent(src)}&w=1200&output=jpg`;
       return;
@@ -353,7 +344,6 @@ const fetchStaticFallbackJson = async () => {
   return null;
 };
 
-// 先載入本地快取或初始資料避免畫面空白，再監聽 Firestore 即時更新
 updateCaption(0);
 (async () => {
   try {
@@ -516,8 +506,8 @@ const logoutAdmin = async () => {
   $('adminLoginModal').style.display = 'none';
 };
 
-// ==================== 管理員編輯器與 Firebase Storage 圖片上傳 ====================
-const compressImageFile = (file, maxWidth = 1080, quality = 0.82) =>
+// ==================== 管理員編輯器（支援直接上傳圖片壓縮存入 Firestore） ====================
+const compressImageFile = (file, maxWidth = 900, quality = 0.72) =>
   new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {
@@ -540,19 +530,6 @@ const compressImageFile = (file, maxWidth = 1080, quality = 0.82) =>
     reader.readAsDataURL(file);
   });
 
-const uploadDataUrlIfNeeded = async (imgVal, cloudPath) => {
-  if (!imgVal || !imgVal.startsWith('data:image/')) return imgVal;
-  if (!storage) return imgVal;
-  try {
-    const ref = storageRef(storage, cloudPath);
-    await uploadString(ref, imgVal, 'data_url');
-    return await getDownloadURL(ref);
-  } catch (err) {
-    console.warn('Firebase Storage 未啟用或上傳受限，改用壓縮內嵌圖存檔:', err.message);
-    return imgVal;
-  }
-};
-
 const renderAdminSlidesForm = () => {
   const wrap = $('admin-pane-slides');
   wrap.innerHTML = '';
@@ -568,7 +545,7 @@ const renderAdminSlidesForm = () => {
       <div class="admin-img-row">
         <img class="admin-preview-img" src="${escAttr(previewSrc)}" alt="預覽 ${idx + 1}" onerror="this.src='./日麥商標.jpg'" />
         <label class="admin-upload-btn pill-btn">
-          📷 選擇圖片上傳
+          📷 選擇手機/電腦圖片
           <input type="file" accept="image/*" hidden data-slide-file="${idx}" />
         </label>
       </div>
@@ -601,7 +578,7 @@ const renderAdminSlidesForm = () => {
       const file = e.target.files?.[0];
       if (!file) return;
       const i = Number(e.target.dataset.slideFile);
-      draftData.slides[i].image = await compressImageFile(file, 1080, 0.82);
+      draftData.slides[i].image = await compressImageFile(file, 900, 0.72);
       renderAdminSlidesForm();
     };
   });
@@ -667,7 +644,7 @@ const renderAdminNewsForm = () => {
       const file = e.target.files?.[0];
       if (!file) return;
       const i = Number(e.target.dataset.newsFile);
-      draftData.news[cat][i].image = await compressImageFile(file, 960, 0.8);
+      draftData.news[cat][i].image = await compressImageFile(file, 760, 0.7);
       renderAdminNewsForm();
     };
   });
@@ -741,7 +718,7 @@ const renderAdminKingForm = () => {
       const file = e.target.files?.[0];
       if (!file) return;
       const i = Number(e.target.dataset.kingFile);
-      draftData.king[i].image = await compressImageFile(file, 960, 0.8);
+      draftData.king[i].image = await compressImageFile(file, 760, 0.7);
       renderAdminKingForm();
     };
   });
@@ -803,40 +780,21 @@ $('adminSavePublishBtn').onclick = async () => {
   draftData.links.instagram = $('adminLinkIg').value.trim() || cfg.links.instagram;
   draftData.links.threads = $('adminLinkThreads').value.trim() || cfg.links.threads;
   draftData.updatedAt = new Date().toISOString();
+  draftData.slides.forEach((s, i) => { s.order = i + 1; });
+
+  const byteSize = new Blob([JSON.stringify(draftData)]).size;
+  if (byteSize > 980000) {
+    statusEl.textContent = '⚠️ 圖片總容量超過免費資料庫 1MB 上限，請改用圖片網址或減少本機上傳張數';
+    return;
+  }
 
   try {
     saveBtn.disabled = true;
-    statusEl.textContent = '⏳ 正在上傳圖片並同步至 Firebase...';
-
-    // 依序上傳第 1～4 則輪播圖片
-    for (let i = 0; i < draftData.slides.length; i++) {
-      draftData.slides[i].order = i + 1;
-      draftData.slides[i].image = await uploadDataUrlIfNeeded(
-        draftData.slides[i].image,
-        `carousel/slide-${i + 1}-${Date.now()}.jpg`
-      );
-    }
-
-    for (const cat of ['anime', 'jpop', 'about']) {
-      for (let i = 0; i < draftData.news[cat].length; i++) {
-        draftData.news[cat][i].image = await uploadDataUrlIfNeeded(
-          draftData.news[cat][i].image,
-          `news/${cat}-${Date.now()}-${i}.jpg`
-        );
-      }
-    }
-
-    for (let i = 0; i < draftData.king.length; i++) {
-      draftData.king[i].image = await uploadDataUrlIfNeeded(
-        draftData.king[i].image,
-        `king/award-${Date.now()}-${i}.jpg`
-      );
-    }
-
+    statusEl.textContent = '⏳ 正在發布至 Firebase...';
     await setDoc(doc(db, 'siteContent', 'main'), draftData);
     dataBust = Date.now();
     applySiteContent(draftData);
-    statusEl.textContent = '🎉 已成功發布至 Firebase！所有訪客已即時同步';
+    statusEl.textContent = '🎉 已成功發布！所有訪客已即時同步';
   } catch (err) {
     statusEl.textContent = `❌ 發布失敗：${err.message}`;
   } finally {
@@ -959,4 +917,4 @@ const switchPage = (target) => {
 
 navBtns.forEach((b) => { b.onclick = () => switchPage(b.dataset.target); });
 $('headerBackBtn').onclick = () => switchPage('home');
-navigator.serviceWorker?.register('./sw.js?v=19').catch(() => {}); 
+navigator.serviceWorker?.register('./sw.js?v=19').catch(() => {});
