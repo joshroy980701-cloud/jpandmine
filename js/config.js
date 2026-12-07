@@ -3,13 +3,13 @@ window.JPMINE_CONFIG = {
   fallbackLogo: './日麥商標.jpg',
   adminEmail: 'joshroy980701@gmail.com',
   firebaseConfig: {
-    apiKey: 'AIzaSyBvCBBOKPVCwb5X7TmebQkDnFDvi4lPgu0',
-    authDomain: 'jpandmine-7325b.firebaseapp.com',
-    projectId: 'jpandmine-7325b',
-    storageBucket: 'jpandmine-7325b.firebasestorage.app',
-    messagingSenderId: '894601127537',
-    appId: '1:894601127537:web:36c3feedacf7f99be65dd0',
-    measurementId: 'G-5XEVKF3MKH'
+    apiKey: "AIzaSyBVcBBOKPVCwb5X7TmebQkDnFDvi4lPgu0",
+  authDomain: "jpandmine-7325b.firebaseapp.com",
+  projectId: "jpandmine-7325b",
+  storageBucket: "jpandmine-7325b.firebasestorage.app",
+  messagingSenderId: "894601127537",
+  appId: "1:894601127537:web:36c3feedacf7f99be65dd0",
+  measurementId: "G-5XEVKF3MKH"
   },
   links: {
     officialSite: 'https://sites.google.com/view/jpandmine/',
