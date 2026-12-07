@@ -9,11 +9,11 @@
   <link rel="icon" href="./日麥商標.jpg" type="image/jpeg" />
   <link rel="shortcut icon" href="./日麥商標.jpg" type="image/jpeg" />
   <link rel="apple-touch-icon" href="./日麥商標.jpg" />
-  <link rel="manifest" href="./manifest.json?v=20" />
+  <link rel="manifest" href="./manifest.json?v=22" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/style.css?v=20" />
+  <link rel="stylesheet" href="./css/style.css?v=22" />
 </head>
 <body>
   <header class="app-header">
@@ -156,7 +156,7 @@
           <span id="newsCurrentLabel" class="reader-label">日麥歷年新聞 — 動漫</span>
           <div class="reader-actions">
             <button id="adminQuickNewsBtn" class="admin-inline-edit-btn pill-btn" style="display:none;" type="button">✏️ 管理新聞</button>
-            <button id="newsRefreshBtn" class="reader-icon-btn pill-btn" title="重新整理">↻</button>
+            <button id="newsRefreshBtn" class="reader-icon-btn pill-btn" title="重新整理並同步原網站">↻</button>
             <a id="newsExternalOpen" class="reader-open-btn pill-btn" href="#" target="_blank" rel="noopener noreferrer">原網頁 ↗</a>
           </div>
         </div>
@@ -176,7 +176,7 @@
           <span class="reader-label">🏆 日麥盃人氣王 — 得獎名單</span>
           <div class="reader-actions">
             <button id="adminQuickKingBtn" class="admin-inline-edit-btn pill-btn" style="display:none;" type="button">✏️ 管理名單</button>
-            <button id="kingRefreshBtn" class="reader-icon-btn pill-btn" title="重新整理">↻</button>
+            <button id="kingRefreshBtn" class="reader-icon-btn pill-btn" title="重新整理並同步原網站">↻</button>
             <a id="kingExternalOpen" class="reader-open-btn pill-btn" href="#" target="_blank" rel="noopener noreferrer">原網頁 ↗</a>
           </div>
         </div>
@@ -259,12 +259,13 @@
 
         <!-- 分頁 2：新聞編輯 -->
         <div id="admin-pane-news" class="admin-pane">
-          <div class="admin-toolbar-row">
-            <select id="adminNewsCatSelect" class="pill-select">
+          <div class="admin-toolbar-row" style="flex-wrap:wrap;">
+            <select id="adminNewsCatSelect" class="pill-select" style="flex:1; min-width:120px;">
               <option value="anime">動漫新聞</option>
               <option value="jpop">J-POP 新聞</option>
               <option value="about">關於日麥</option>
             </select>
+            <button id="adminPullNewsBtn" class="compact-action-btn secondary pill-btn" type="button">🌐 抓取原網站</button>
             <button id="adminAddNewsBtn" class="compact-action-btn primary pill-btn" type="button">＋ 新增文章</button>
           </div>
           <div id="adminNewsList"></div>
@@ -272,8 +273,8 @@
 
         <!-- 分頁 3：人氣王編輯 -->
         <div id="admin-pane-king" class="admin-pane">
-          <div class="admin-toolbar-row">
-            <span class="admin-hint-text">編輯各屆得獎名單與圖片</span>
+          <div class="admin-toolbar-row" style="flex-wrap:wrap;">
+            <button id="adminPullKingBtn" class="compact-action-btn secondary pill-btn" type="button">🌐 抓取原網站</button>
             <button id="adminAddKingBtn" class="compact-action-btn primary pill-btn" type="button">＋ 新增名單</button>
           </div>
           <div id="adminKingList"></div>
@@ -298,10 +299,10 @@
           </div>
 
           <div class="admin-item-card">
-            <h3 class="admin-card-heading">🔥 Firebase 資料庫狀態與備份</h3>
-            <p id="firebaseStatusInfo" class="admin-hint-text">已連線至 Cloud Firestore，按下「儲存並發布全站」即刻對所有訪客生效。</p>
+            <h3 class="admin-card-heading">🌐 原網站資料抓取與備份</h3>
+            <p id="firebaseStatusInfo" class="admin-hint-text">可直接從原 Google 協作平台（動漫、J-POP、關於日麥、人氣王）抓取現有內容匯入編輯器，修改後再按「儲存並發布全站」。</p>
             <div class="admin-grid-2">
-              <button id="adminSeedFromLocalBtn" class="compact-action-btn secondary pill-btn" type="button">📥 載入網站初始資料</button>
+              <button id="adminPullAllSitesBtn" class="compact-action-btn primary pill-btn" type="button">🌐 一鍵抓取原網站全部內容</button>
               <button id="adminExportJsonBtn" class="compact-action-btn secondary pill-btn" type="button">📤 匯出備份 JSON</button>
             </div>
           </div>
@@ -338,8 +339,7 @@
     </button>
   </nav>
 
-  <!-- 將原本最底部的兩行替換為以下兩行 -->
-<script src="./js/config.js?v=20"></script>
-<script src="./js/app.js?v=20" defer></script>
+  <script src="./js/config.js?v=22"></script>
+  <script src="./js/app.js?v=22" defer></script>
 </body>
 </html>
