@@ -58,7 +58,7 @@ const bootApp = () => {
 
   const cfg = window.JPMINE_CONFIG ? { ...fallbackCfg, ...window.JPMINE_CONFIG } : fallbackCfg;
   const $ = (id) => document.getElementById(id);
-  const CACHE_DATA_KEY = 'jpmine_firebase_cache_v22';
+  const CACHE_DATA_KEY = 'jpmine_firebase_cache_v23';
 
   const newsCache = new Map();
   let kingItems = [];
@@ -90,10 +90,10 @@ const bootApp = () => {
   const normImg = (raw = '', w = 1200) => {
     if (!raw) return '';
     if (raw.startsWith('data:image/')) return raw;
-    let url = cleanUrl(raw).replace(/[,;]+$/, '');
+    let url = cleanUrl(raw).replace(/[,;)]+$/, '');
     if (url.startsWith('//')) url = `https:${url}`;
     if (!url.startsWith('http') && !url.startsWith('./')) return '';
-    return url.includes('googleusercontent.com') ? url.replace(/=w\d+[^&"']*/, `=w${w}`) : url;
+    return url.includes('googleusercontent.com') ? url.replace(/=w\d+[^&"'\s]*/, `=w${w}`) : url;
   };
 
   const bindLinks = (links = {}) => {
@@ -110,7 +110,7 @@ const bootApp = () => {
 
   const makeImg = (raw, alt, eager = false) => {
     let src = normImg(raw) || cfg.fallbackLogo;
-    if (src.startsWith('./data/')) src = `${src}?v=22&t=${dataBust}`;
+    if (src.startsWith('./data/')) src = `${src}?v=23&t=${dataBust}`;
     const img = Object.assign(document.createElement('img'), {
       src,
       alt: alt || '日麥共同娛樂',
@@ -137,82 +137,74 @@ const bootApp = () => {
     return img;
   };
 
-  // ==================== 原網站（Google Sites）即時抓取與解析引擎 ====================
-  const fetchHtmlViaProxy = async (targetUrl) => {
-    const proxies = [
-      (u) => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`,
-      (u) => `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(u)}`,
-      (u) => `https://corsproxy.io/?${encodeURIComponent(u)}`
-    ];
-    for (const makeProxy of proxies) {
-      try {
-        const res = await fetch(makeProxy(targetUrl), {
-          cache: 'no-store',
-          signal: AbortSignal.timeout(12000)
-        });
-        if (res.ok) {
-          const text = await res.text();
-          if (text && text.length > 500 && text.includes('<')) return text;
-        }
-      } catch (_) {}
-    }
+  // ==================== 原網站（Google Sites）雙通道抓取與解析引擎 ====================
+  const NAV_NOISE = new Set([
+    '日麥共同娛樂',
+    '首頁',
+    '日麥歷年新聞',
+    '動漫',
+    'J-POP',
+    '關於日麥',
+    '日麥盃人氣王',
+    '得獎名單',
+    '表單區',
+    'Search this site',
+    'Embedded Files',
+    'Skip to main content',
+    'Skip to navigation',
+    'Google Sites',
+    'Report abuse',
+    'Page details',
+    'Page updated'
+  ]);
+
+  const isNoiseLine = (s = '') => {
+    const t = s.trim();
+    if (!t) return true;
+    if (NAV_NOISE.has(t)) return true;
+    if (/^(Search this site|Skip to|Report abuse|Page details|Page updated)/i.test(t)) return true;
+    return false;
+  };
+
+  // 通道 1：Jina Reader（支援動態 JS 渲染，直接回傳結構化 Markdown）
+  const fetchViaJinaReader = async (targetUrl) => {
+    try {
+      const res = await fetch(`https://r.jina.ai/${targetUrl}`, {
+        cache: 'no-store',
+        signal: AbortSignal.timeout(15000)
+      });
+      if (!res.ok) return '';
+      const text = await res.text();
+      if (text && text.length > 200) return text;
+    } catch (_) {}
     return '';
   };
 
-  const extractBestImage = (el) => {
-    const imgs = [...el.querySelectorAll('img')];
-    for (const img of imgs) {
-      const raw = img.getAttribute('src') || img.getAttribute('data-src') || '';
-      const url = normImg(raw, 1200);
-      if (!url) continue;
-      if (url.includes('gstatic.com') || url.includes('favicon') || url.includes('emoji')) continue;
-      const w = Number(img.getAttribute('width') || 0);
-      if (w > 0 && w < 48) continue;
-      return url;
-    }
-    return '';
-  };
-
-  const extractBestLink = (el, fallbackUrl) => {
-    const links = [...el.querySelectorAll('a[href]')];
-    for (const a of links) {
-      const href = cleanUrl(a.getAttribute('href') || '');
-      if (href && href.startsWith('http') && !href.includes('#h.')) return href;
-    }
-    return fallbackUrl;
-  };
-
-  const parseGoogleSitesPage = (html, mode, fallbackUrl) => {
-    if (!html) return [];
-    const doc = new DOMParser().parseFromString(html, 'text/html');
-    doc.querySelectorAll('header, nav, footer, script, style, noscript').forEach((n) => n.remove());
-
-    const main = doc.querySelector('[role="main"]') || doc.body;
-    const sections = [...main.querySelectorAll('section')];
-    const blocks = sections.length ? sections : [main];
+  const parseJinaMarkdown = (mdText, mode, fallbackUrl) => {
+    if (!mdText) return [];
+    const marker = 'Markdown Content:';
+    const idx = mdText.indexOf(marker);
+    const body = idx >= 0 ? mdText.slice(idx + marker.length) : mdText;
+    const rawLines = body.split(/\r?\n/);
 
     const results = [];
     const seen = new Set();
     let currentMonth = '最新情報';
     let currentEdition = '第二屆';
     let currentKingType = 'J-POP藝人';
+    let draft = null;
 
-    const skipTitles = new Set([
-      '日麥共同娛樂',
-      '日麥歷年新聞',
-      '動漫',
-      'J-POP',
-      '關於日麥',
-      '日麥盃人氣王',
-      '得獎名單',
-      '表單區'
-    ]);
+    const flushDraft = () => {
+      if (!draft) return;
+      const title = draft.title.trim();
+      const text = draft.texts.join('\n').trim();
+      const image = draft.image || '';
+      const link = draft.link || fallbackUrl;
+      draft = null;
 
-    const pushItem = (rawTitle, rawText, image, link) => {
-      const title = rawTitle.replace(/\s+/g, ' ').trim();
-      const text = rawText.replace(/\s+/g, ' ').trim();
       if (!title && !text && !image) return;
-      if (skipTitles.has(title) && !text && !image) return;
+      if (isNoiseLine(title) && !text && !image) return;
+      if (!title && text.length < 4 && !image) return;
 
       const key = `${title}|${text.slice(0, 40)}|${image.slice(-30)}`;
       if (seen.has(key)) return;
@@ -222,7 +214,7 @@ const bootApp = () => {
         results.push({
           edition: currentEdition,
           kingType: currentKingType,
-          title: title || text.slice(0, 40) || '日麥盃得獎名單',
+          title: title || text.slice(0, 42) || '日麥盃得獎名單',
           text: title ? text : '',
           image,
           link
@@ -238,77 +230,263 @@ const bootApp = () => {
       }
     };
 
+    const ensureDraft = () => {
+      if (!draft) draft = { title: '', texts: [], image: '', link: '' };
+      return draft;
+    };
+
+    for (let i = 0; i < rawLines.length; i++) {
+      let line = rawLines[i].trim();
+      if (!line) continue;
+
+      // 跳過 Setext 標題底線 === 或 ---
+      if (/^[=-]{3,}$/.test(line)) continue;
+
+      // 檢查下一行是否為 Setext 標題底線（如：標題\n---）
+      const nextLine = (rawLines[i + 1] || '').trim();
+      const isSetextHeading = nextLine.length >= 3 && /^[=-]{3,}$/.test(nextLine);
+      const hashMatch = line.match(/^#{1,4}\s+(.+)$/);
+
+      if (hashMatch || isSetextHeading) {
+        const headingText = (hashMatch ? hashMatch[1] : line).replace(/\*\*/g, '').trim();
+        if (isNoiseLine(headingText)) continue;
+
+        // 檢查是否為月份分類標題（例如：2025年12月、2026/01）
+        const monthMatch = headingText.match(/^(\d{4}\s*年\s*\d{1,2}\s*月|\d{4}[\/.-]\d{1,2}|\d{1,2}\s*月)$/);
+        if (monthMatch) {
+          flushDraft();
+          currentMonth = monthMatch[1].replace(/\s+/g, '');
+          continue;
+        }
+
+        // 檢查是否為人氣王屆數或類型標題
+        if (mode === 'king') {
+          if (headingText.includes('第一屆') && headingText.length < 20) {
+            flushDraft();
+            currentEdition = '第一屆';
+            continue;
+          }
+          if (headingText.includes('第二屆') && headingText.length < 20) {
+            flushDraft();
+            currentEdition = '第二屆';
+            continue;
+          }
+          const matchedType = ['J-POP藝人', '動漫角色', '動漫情侶', '動漫作品', '每日一首'].find(
+            (kt) => headingText.includes(kt) && headingText.length < 22
+          );
+          if (matchedType) {
+            flushDraft();
+            currentKingType = matchedType;
+            continue;
+          }
+        }
+
+        // 若目前卡片剛收到圖片但尚未有標題，將此標題配對給該圖片；否則開啟新卡片
+        if (draft && draft.image && !draft.title && draft.texts.length === 0) {
+          draft.title = headingText;
+        } else {
+          flushDraft();
+          draft = { title: headingText, texts: [], image: '', link: '' };
+        }
+        continue;
+      }
+
+      // 擷取圖片：![alt](url) 或 [![alt](url)](link)
+      const imgMatch = line.match(/!\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/);
+      if (imgMatch) {
+        const imgUrl = normImg(imgMatch[1], 1200);
+        if (imgUrl && !imgUrl.includes('gstatic.com') && !imgUrl.includes('favicon')) {
+          if (draft && draft.image && (draft.title || draft.texts.length > 0)) {
+            flushDraft();
+          }
+          const d = ensureDraft();
+          d.image = imgUrl;
+          const wrapLink = line.match(/\[!\[[^\]]*\]\([^)]+\)\]\((https?:\/\/[^)\s]+)\)/);
+          if (wrapLink && !wrapLink[1].includes('sites.google.com/view/jpandmine')) {
+            d.link = cleanUrl(wrapLink[1]);
+          }
+        }
+        continue;
+      }
+
+      // 純導覽列連結行（例如 * [動漫](https://sites.google.com/view/jpandmine/...)）
+      const bulletNavMatch = line.match(/^[-*]\s+\[([^\]]+)\]\((https?:\/\/sites\.google\.com\/view\/jpandmine[^)]*)\)$/);
+      if (bulletNavMatch) continue;
+
+      // 擷取行內一般連結 [文字](網址)
+      const linkMatch = line.match(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/);
+      if (linkMatch) {
+        const label = linkMatch[1].trim();
+        const href = cleanUrl(linkMatch[2]);
+        if (isNoiseLine(label)) continue;
+        if (href && !href.includes('sites.google.com/view/jpandmine')) {
+          ensureDraft().link = href;
+        }
+        line = line.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '$1').trim();
+        if (!line || /^(查看|點此|前往|連結|來源|原網頁)/.test(line)) continue;
+      }
+
+      // 粗體獨立行作為標題（如 **某某動畫情報公開**）
+      const boldLineMatch = line.match(/^\*\*(.+)\*\*$/);
+      if (boldLineMatch) {
+        const bText = boldLineMatch[1].trim();
+        if (isNoiseLine(bText)) continue;
+        const mMatch = bText.match(/^(\d{4}\s*年\s*\d{1,2}\s*月|\d{1,2}\s*月)$/);
+        if (mMatch) {
+          flushDraft();
+          currentMonth = mMatch[1].replace(/\s+/g, '');
+          continue;
+        }
+        if (draft && draft.image && !draft.title && draft.texts.length === 0) {
+          draft.title = bText;
+        } else if (draft && !draft.title) {
+          draft.title = bText;
+        } else {
+          flushDraft();
+          draft = { title: bText, texts: [], image: '', link: '' };
+        }
+        continue;
+      }
+
+      const plain = line.replace(/^[-*•]\s+/, '').replace(/\*\*/g, '').trim();
+      if (isNoiseLine(plain)) continue;
+
+      if (mode === 'king') {
+        if (plain.includes('第一屆')) currentEdition = '第一屆';
+        if (plain.includes('第二屆')) currentEdition = '第二屆';
+        for (const kt of ['J-POP藝人', '動漫角色', '動漫情侶', '動漫作品', '每日一首']) {
+          if (plain.includes(kt)) currentKingType = kt;
+        }
+      }
+
+      const d = ensureDraft();
+      if (!d.title && plain.length <= 45) {
+        d.title = plain;
+      } else {
+        d.texts.push(plain);
+      }
+    }
+
+    flushDraft();
+    return results;
+  };
+
+  // 通道 2：HTML 代理備援
+  const fetchHtmlViaProxy = async (targetUrl) => {
+    const proxies = [
+      async (u) => {
+        const r = await fetch(`https://api.allorigins.win/get?url=${encodeURIComponent(u)}`, { signal: AbortSignal.timeout(10000) });
+        if (!r.ok) return '';
+        const j = await r.json();
+        return j?.contents || '';
+      },
+      async (u) => {
+        const r = await fetch(`https://corsproxy.io/?${encodeURIComponent(u)}`, { signal: AbortSignal.timeout(10000) });
+        return r.ok ? await r.text() : '';
+      },
+      async (u) => {
+        const r = await fetch(`https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(u)}`, { signal: AbortSignal.timeout(10000) });
+        return r.ok ? await r.text() : '';
+      }
+    ];
+    for (const fn of proxies) {
+      try {
+        const html = await fn(targetUrl);
+        if (html && html.length > 500 && html.includes('<')) return html;
+      } catch (_) {}
+    }
+    return '';
+  };
+
+  const parseGoogleSitesHtml = (html, mode, fallbackUrl) => {
+    if (!html) return [];
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    doc.querySelectorAll('header, nav, footer, script, style, noscript').forEach((n) => n.remove());
+    const main = doc.querySelector('[role="main"]') || doc.body;
+    const sections = [...main.querySelectorAll('section')];
+    const blocks = sections.length ? sections : [main];
+
+    const results = [];
+    const seen = new Set();
+    let currentMonth = '最新情報';
+    let currentEdition = '第二屆';
+    let currentKingType = 'J-POP藝人';
+
     for (const sec of blocks) {
       const secText = (sec.textContent || '').replace(/\s+/g, ' ').trim();
-      if (!secText && !sec.querySelector('img')) continue;
+      const imgs = [...sec.querySelectorAll('img')]
+        .map((im) => normImg(im.getAttribute('src') || im.getAttribute('data-src') || '', 1200))
+        .filter((u) => u && !u.includes('gstatic.com') && !u.includes('favicon'));
 
-      // 更新屆數或分類標記
+      if (!secText && !imgs.length) continue;
+
       if (secText.includes('第一屆')) currentEdition = '第一屆';
       if (secText.includes('第二屆')) currentEdition = '第二屆';
       for (const kt of ['J-POP藝人', '動漫角色', '動漫情侶', '動漫作品', '每日一首']) {
         if (secText.includes(kt)) currentKingType = kt;
       }
 
-      // 檢查此區塊是否為純月份分隔標題（例如：2025年12月、2026年1月）
-      const monthOnlyMatch = secText.match(/^(\d{4}\s*年\s*\d{1,2}\s*月|\d{4}[\/.-]\d{1,2}|\d{1,2}\s*月)$/);
-      if (monthOnlyMatch) {
-        currentMonth = monthOnlyMatch[1].replace(/\s+/g, '');
+      const monthOnly = secText.match(/^(\d{4}\s*年\s*\d{1,2}\s*月|\d{4}[\/.-]\d{1,2}|\d{1,2}\s*月)$/);
+      if (monthOnly) {
+        currentMonth = monthOnly[1].replace(/\s+/g, '');
         continue;
       }
 
-      // 嘗試抓取該 section 內的多欄卡片（Google Sites 常見結構）
-      const colCards = [...sec.querySelectorAll('div')].filter((div) => {
-        const hasHeading = div.querySelector(':scope > div > h2, :scope > div > h3, :scope > h2, :scope > h3');
-        const hasImg = div.querySelector('img');
-        return Boolean(hasHeading || (hasImg && div.textContent.trim().length > 8 && div.textContent.trim().length < 600));
-      });
+      const hEl = sec.querySelector('h1, h2, h3, [role="heading"]');
+      const title = hEl ? hEl.textContent.replace(/\s+/g, ' ').trim() : '';
+      if (isNoiseLine(title) && secText.length < 30 && !imgs.length) continue;
 
-      if (colCards.length > 1) {
-        for (const card of colCards) {
-          const hEl = card.querySelector('h1, h2, h3, [role="heading"]');
-          const title = hEl ? hEl.textContent.trim() : '';
-          const mMatch = title.match(/^(\d{4}\s*年\s*\d{1,2}\s*月|\d{1,2}\s*月)$/);
-          if (mMatch) {
-            currentMonth = mMatch[1].replace(/\s+/g, '');
-            continue;
-          }
-          const paras = [...card.querySelectorAll('p, li')]
-            .map((p) => p.textContent.trim())
-            .filter((t) => t && t !== title);
-          const text = paras.join('\n') || card.textContent.replace(title, '').trim();
-          pushItem(title, text, extractBestImage(card), extractBestLink(card, fallbackUrl));
-        }
-        continue;
-      }
+      const textParts = [...sec.querySelectorAll('p, li, span.C9DxTc')]
+        .map((el) => el.textContent.replace(/\s+/g, ' ').trim())
+        .filter((t) => t && t !== title && !isNoiseLine(t));
+      const uniqueParts = [...new Set(textParts)];
+      const text = uniqueParts.join('\n') || secText.replace(title, '').trim();
 
-      // 單一區塊解析：依標題分段或整塊擷取
-      const headings = [...sec.querySelectorAll('h1, h2, h3, [role="heading"]')];
-      if (headings.length > 1) {
-        for (const hEl of headings) {
-          const title = hEl.textContent.trim();
-          const mMatch = title.match(/^(\d{4}\s*年\s*\d{1,2}\s*月|\d{1,2}\s*月)$/);
-          if (mMatch) {
-            currentMonth = mMatch[1].replace(/\s+/g, '');
-            continue;
-          }
-          const wrap = hEl.closest('div') || sec;
-          const paras = [...wrap.querySelectorAll('p, li')]
-            .map((p) => p.textContent.trim())
-            .filter((t) => t && t !== title);
-          pushItem(title, paras.join('\n'), extractBestImage(wrap), extractBestLink(wrap, fallbackUrl));
-        }
+      const extLink = [...sec.querySelectorAll('a[href]')]
+        .map((a) => cleanUrl(a.getAttribute('href') || ''))
+        .find((u) => u.startsWith('http') && !u.includes('sites.google.com/view/jpandmine')) || fallbackUrl;
+
+      const image = imgs[0] || '';
+      const finalTitle = title || (mode === 'about' ? '關於日麥共同娛樂' : text.slice(0, 40));
+      const finalText = title ? text : text.slice(40);
+      if (!finalTitle && !finalText && !image) continue;
+
+      const key = `${finalTitle}|${finalText.slice(0, 40)}|${image.slice(-30)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+
+      if (mode === 'king') {
+        results.push({
+          edition: currentEdition,
+          kingType: currentKingType,
+          title: finalTitle || '日麥盃得獎名單',
+          text: finalText,
+          image,
+          link: extLink
+        });
       } else {
-        const hEl = headings[0];
-        const title = hEl ? hEl.textContent.trim() : '';
-        const paras = [...sec.querySelectorAll('p, li')]
-          .map((p) => p.textContent.trim())
-          .filter((t) => t && t !== title);
-        const bodyText = paras.length ? paras.join('\n') : secText.replace(title, '').trim();
-        pushItem(title, bodyText, extractBestImage(sec), extractBestLink(sec, fallbackUrl));
+        results.push({
+          month: mode === 'about' ? '關於日麥' : currentMonth,
+          title: finalTitle,
+          text: finalText,
+          image,
+          link: extLink
+        });
       }
     }
-
     return results;
+  };
+
+  // 通道 3：讀取倉庫內既有備份 JSON
+  const fetchLocalRepoJson = async () => {
+    try {
+      const res = await fetch(`./data/site-data.json?t=${Date.now()}`, {
+        cache: 'no-store',
+        signal: AbortSignal.timeout(5000)
+      });
+      if (res.ok) return await res.json();
+    } catch (_) {}
+    return null;
   };
 
   const pullOriginalSiteContent = async (categories = ['anime', 'jpop', 'about', 'king']) => {
@@ -316,21 +494,39 @@ const bootApp = () => {
       anime: newsCache.get('anime') || [],
       jpop: newsCache.get('jpop') || [],
       about: newsCache.get('about') || [],
-      king: kingItems || []
+      king: kingItems || [],
+      fetchedCount: 0
     };
+
+    const repoBackup = await fetchLocalRepoJson();
 
     await Promise.all(
       categories.map(async (cat) => {
-        if (cat === 'king') {
-          const url = cfg.pages.king.url;
+        const isKing = cat === 'king';
+        const url = isKing ? cfg.pages.king.url : cfg.pages.news[cat]?.url;
+        if (!url) return;
+
+        // 1. 優先使用 Jina Reader
+        const md = await fetchViaJinaReader(url);
+        let parsed = parseJinaMarkdown(md, cat, url);
+
+        // 2. 若 Jina 無結果，改用 HTML 代理備援
+        if (!parsed.length) {
           const html = await fetchHtmlViaProxy(url);
-          const parsed = parseGoogleSitesPage(html, 'king', url);
-          if (parsed.length) out.king = parsed;
-        } else if (cfg.pages.news[cat]) {
-          const url = cfg.pages.news[cat].url;
-          const html = await fetchHtmlViaProxy(url);
-          const parsed = parseGoogleSitesPage(html, cat, url);
-          if (parsed.length) out[cat] = parsed;
+          parsed = parseGoogleSitesHtml(html, cat, url);
+        }
+
+        // 3. 若仍無結果，檢查倉庫內 data/site-data.json 是否有既有資料
+        if (!parsed.length && repoBackup) {
+          const backupList = isKing ? repoBackup.king : repoBackup.news?.[cat];
+          if (Array.isArray(backupList) && backupList.length) {
+            parsed = backupList;
+          }
+        }
+
+        if (parsed.length) {
+          out[cat] = parsed;
+          out.fetchedCount += parsed.length;
         }
       })
     );
@@ -702,7 +898,6 @@ const bootApp = () => {
   if (tpSel) tpSel.onchange = renderKing;
   if ($('kingRefreshBtn')) $('kingRefreshBtn').onclick = () => loadKing(true);
 
-  // 初始化畫面：先讀快取，若無文章則背景自動抓取原網站內容
   try {
     const cached = JSON.parse(localStorage.getItem(CACHE_DATA_KEY) || 'null');
     if (cached) applySiteContent(cached);
@@ -763,7 +958,7 @@ const bootApp = () => {
     draftData.slides.forEach((s, idx) => {
       const card = document.createElement('div');
       card.className = 'admin-item-card';
-      const previewSrc = s.image.startsWith('./data/') ? `${s.image}?v=22&t=${dataBust}` : s.image;
+      const previewSrc = s.image.startsWith('./data/') ? `${s.image}?v=23&t=${dataBust}` : s.image;
 
       card.innerHTML = `
         <div class="admin-item-head">
@@ -991,7 +1186,6 @@ const bootApp = () => {
     if ($('adminEditorModal')) $('adminEditorModal').style.display = 'flex';
   };
 
-  // 管理員面板內：一鍵從原網站抓取內容
   const handleAdminPullOriginal = async (cats, triggerBtn) => {
     const statusEl = $('adminSaveStatus');
     const oldText = triggerBtn?.textContent || '';
@@ -1000,7 +1194,7 @@ const bootApp = () => {
         triggerBtn.disabled = true;
         triggerBtn.textContent = '⏳ 抓取中...';
       }
-      if (statusEl) statusEl.textContent = '⏳ 正在從原網站抓取圖文內容...';
+      if (statusEl) statusEl.textContent = '⏳ 正在透過雙通道從原網站抓取圖文...';
 
       const pulled = await pullOriginalSiteContent(cats);
       if (cats.includes('anime')) draftData.news.anime = pulled.anime;
@@ -1017,11 +1211,14 @@ const bootApp = () => {
         (pulled.about?.length || 0) +
         (pulled.king?.length || 0);
 
-      if (statusEl) {
-        statusEl.textContent = `✅ 已抓回共 ${totalCount} 筆原網站資料！編輯後請按「儲存並發布全站」`;
-      }
-      if ($('firebaseStatusInfo')) {
-        $('firebaseStatusInfo').textContent = `✅ 已成功從原網站匯入資料（動漫 ${pulled.anime.length} 則、J-POP ${pulled.jpop.length} 則、關於日麥 ${pulled.about.length} 則、人氣王 ${pulled.king.length} 筆），確認後請按「儲存並發布全站」。`;
+      if (pulled.fetchedCount === 0 && totalCount === 0) {
+        const warnMsg = '⚠️ 未能從原網站抓到資料（可能受網路或代理限制），請確認連線後再試，或直接按「＋ 新增文章」建立。';
+        if (statusEl) statusEl.textContent = warnMsg;
+        if ($('firebaseStatusInfo')) $('firebaseStatusInfo').textContent = warnMsg;
+      } else {
+        const okMsg = `✅ 已抓回共 ${totalCount} 筆資料（動漫 ${pulled.anime.length} 則、J-POP ${pulled.jpop.length} 則、關於日麥 ${pulled.about.length} 則、人氣王 ${pulled.king.length} 筆），編輯後請按「儲存並發布全站」。`;
+        if (statusEl) statusEl.textContent = okMsg;
+        if ($('firebaseStatusInfo')) $('firebaseStatusInfo').textContent = okMsg;
       }
     } catch (err) {
       if (statusEl) statusEl.textContent = `❌ 抓取失敗：${err.message}`;
@@ -1236,7 +1433,7 @@ const bootApp = () => {
     }
   })();
 
-  navigator.serviceWorker?.register('./sw.js?v=22').catch(() => {});
+  navigator.serviceWorker?.register('./sw.js?v=23').catch(() => {});
 };
 
 if (document.readyState === 'loading') {
