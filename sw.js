@@ -1,11 +1,11 @@
-const CACHE_NAME = 'jpmine-shell-v20';
+const CACHE_NAME = 'jpmine-shell-v22';
 const SHELL_ASSETS = [
   './',
   './index.html',
-  './css/style.css?v=20',
-  './js/config.js?v=20',
-  './js/app.js?v=20',
-  './manifest.json?v=20',
+  './css/style.css?v=22',
+  './js/config.js?v=22',
+  './js/app.js?v=22',
+  './manifest.json?v=22',
   './日麥商標.jpg',
   './IG.png',
   './Threads.png'
@@ -35,8 +35,10 @@ self.addEventListener('fetch', (event) => {
   if (
     url.includes('/data/') ||
     url.includes('firestore.googleapis.com') ||
-    url.includes('firebasestorage.googleapis.com') ||
-    url.includes('identitytoolkit.googleapis.com')
+    url.includes('identitytoolkit.googleapis.com') ||
+    url.includes('allorigins.win') ||
+    url.includes('codetabs.com') ||
+    url.includes('corsproxy.io')
   ) {
     event.respondWith(fetch(event.request, { cache: 'no-store' }));
     return;
