@@ -58,7 +58,7 @@ const bootApp = () => {
 
   const cfg = window.JPMINE_CONFIG ? { ...fallbackCfg, ...window.JPMINE_CONFIG } : fallbackCfg;
   const $ = (id) => document.getElementById(id);
-  const CACHE_DATA_KEY = 'jpmine_firebase_cache_v23';
+  const CACHE_DATA_KEY = 'jpmine_firebase_cache_v25';
 
   const newsCache = new Map();
   let kingItems = [];
@@ -89,11 +89,20 @@ const bootApp = () => {
 
   const normImg = (raw = '', w = 1200) => {
     if (!raw) return '';
-    if (raw.startsWith('data:image/')) return raw;
-    let url = cleanUrl(raw).replace(/[,;)]+$/, '');
+    const trimmed = String(raw).trim();
+    if (!trimmed) return '';
+    if (trimmed.startsWith('data:image/')) return trimmed;
+    let url = cleanUrl(trimmed).replace(/[,;)]+$/, '');
     if (url.startsWith('//')) url = `https:${url}`;
     if (!url.startsWith('http') && !url.startsWith('./')) return '';
     return url.includes('googleusercontent.com') ? url.replace(/=w\d+[^&"'\s]*/, `=w${w}`) : url;
+  };
+
+  const isValidContentImage = (raw = '') => {
+    const url = normImg(raw);
+    if (!url) return false;
+    if (url.includes('日麥商標')) return false;
+    return true;
   };
 
   const bindLinks = (links = {}) => {
@@ -110,7 +119,7 @@ const bootApp = () => {
 
   const makeImg = (raw, alt, eager = false) => {
     let src = normImg(raw) || cfg.fallbackLogo;
-    if (src.startsWith('./data/')) src = `${src}?v=23&t=${dataBust}`;
+    if (src.startsWith('./data/')) src = `${src}?v=25&t=${dataBust}`;
     const img = Object.assign(document.createElement('img'), {
       src,
       alt: alt || '日麥共同娛樂',
@@ -128,7 +137,7 @@ const bootApp = () => {
       }
       img.onerror = null;
       const box = img.closest('.news-media-thumb, .king-award-thumb');
-      if (box) box.style.display = 'none';
+      if (box) box.remove();
       else {
         img.src = cfg.fallbackLogo;
         img.classList.add('is-fallback-logo');
@@ -166,7 +175,6 @@ const bootApp = () => {
     return false;
   };
 
-  // 通道 1：Jina Reader（支援動態 JS 渲染，直接回傳結構化 Markdown）
   const fetchViaJinaReader = async (targetUrl) => {
     try {
       const res = await fetch(`https://r.jina.ai/${targetUrl}`, {
@@ -198,7 +206,7 @@ const bootApp = () => {
       if (!draft) return;
       const title = draft.title.trim();
       const text = draft.texts.join('\n').trim();
-      const image = draft.image || '';
+      const image = isValidContentImage(draft.image) ? normImg(draft.image) : '';
       const link = draft.link || fallbackUrl;
       draft = null;
 
@@ -235,14 +243,23 @@ const bootApp = () => {
       return draft;
     };
 
+    // 前瞻取得圖片後方的第一個有效文字行，判斷此圖片是否屬於下一張卡片的封面
+    const peekNextContentLine = (startIdx) => {
+      for (let j = startIdx + 1; j < rawLines.length; j++) {
+        const l = rawLines[j].trim();
+        if (!l || /^[=-]{3,}$/.test(l)) continue;
+        if (isNoiseLine(l.replace(/^#{1,4}\s+/, '').replace(/\*\*/g, ''))) continue;
+        return l;
+      }
+      return '';
+    };
+
     for (let i = 0; i < rawLines.length; i++) {
       let line = rawLines[i].trim();
       if (!line) continue;
 
-      // 跳過 Setext 標題底線 === 或 ---
       if (/^[=-]{3,}$/.test(line)) continue;
 
-      // 檢查下一行是否為 Setext 標題底線（如：標題\n---）
       const nextLine = (rawLines[i + 1] || '').trim();
       const isSetextHeading = nextLine.length >= 3 && /^[=-]{3,}$/.test(nextLine);
       const hashMatch = line.match(/^#{1,4}\s+(.+)$/);
@@ -251,7 +268,6 @@ const bootApp = () => {
         const headingText = (hashMatch ? hashMatch[1] : line).replace(/\*\*/g, '').trim();
         if (isNoiseLine(headingText)) continue;
 
-        // 檢查是否為月份分類標題（例如：2025年12月、2026/01）
         const monthMatch = headingText.match(/^(\d{4}\s*年\s*\d{1,2}\s*月|\d{4}[\/.-]\d{1,2}|\d{1,2}\s*月)$/);
         if (monthMatch) {
           flushDraft();
@@ -259,7 +275,6 @@ const bootApp = () => {
           continue;
         }
 
-        // 檢查是否為人氣王屆數或類型標題
         if (mode === 'king') {
           if (headingText.includes('第一屆') && headingText.length < 20) {
             flushDraft();
@@ -281,7 +296,6 @@ const bootApp = () => {
           }
         }
 
-        // 若目前卡片剛收到圖片但尚未有標題，將此標題配對給該圖片；否則開啟新卡片
         if (draft && draft.image && !draft.title && draft.texts.length === 0) {
           draft.title = headingText;
         } else {
@@ -291,13 +305,26 @@ const bootApp = () => {
         continue;
       }
 
-      // 擷取圖片：![alt](url) 或 [![alt](url)](link)
       const imgMatch = line.match(/!\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/);
       if (imgMatch) {
         const imgUrl = normImg(imgMatch[1], 1200);
-        if (imgUrl && !imgUrl.includes('gstatic.com') && !imgUrl.includes('favicon')) {
-          if (draft && draft.image && (draft.title || draft.texts.length > 0)) {
-            flushDraft();
+        if (isValidContentImage(imgUrl) && !imgUrl.includes('gstatic.com') && !imgUrl.includes('favicon')) {
+          if (draft) {
+            if (draft.image || draft.texts.length > 0) {
+              // 上一張卡片已有圖片或內文，先結算上一張
+              flushDraft();
+            } else if (draft.title) {
+              // 上一張卡片只有標題（無圖片）；若本圖片後面緊跟新標題，代表本圖片屬於下一張卡片
+              const upcoming = peekNextContentLine(i);
+              const upcomingClean = upcoming.replace(/^#{1,4}\s+/, '').replace(/\*\*/g, '').trim();
+              const isUpcomingNewTitle =
+                /^#{1,4}\s+/.test(upcoming) ||
+                /^\*\*.+\*\*$/.test(upcoming) ||
+                (upcomingClean.length > 0 && upcomingClean.length <= 45 && !upcoming.startsWith('!['));
+              if (isUpcomingNewTitle) {
+                flushDraft();
+              }
+            }
           }
           const d = ensureDraft();
           d.image = imgUrl;
@@ -309,11 +336,9 @@ const bootApp = () => {
         continue;
       }
 
-      // 純導覽列連結行（例如 * [動漫](https://sites.google.com/view/jpandmine/...)）
       const bulletNavMatch = line.match(/^[-*]\s+\[([^\]]+)\]\((https?:\/\/sites\.google\.com\/view\/jpandmine[^)]*)\)$/);
       if (bulletNavMatch) continue;
 
-      // 擷取行內一般連結 [文字](網址)
       const linkMatch = line.match(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/);
       if (linkMatch) {
         const label = linkMatch[1].trim();
@@ -326,7 +351,6 @@ const bootApp = () => {
         if (!line || /^(查看|點此|前往|連結|來源|原網頁)/.test(line)) continue;
       }
 
-      // 粗體獨立行作為標題（如 **某某動畫情報公開**）
       const boldLineMatch = line.match(/^\*\*(.+)\*\*$/);
       if (boldLineMatch) {
         const bText = boldLineMatch[1].trim();
@@ -339,7 +363,7 @@ const bootApp = () => {
         }
         if (draft && draft.image && !draft.title && draft.texts.length === 0) {
           draft.title = bText;
-        } else if (draft && !draft.title) {
+        } else if (draft && !draft.title && draft.texts.length === 0) {
           draft.title = bText;
         } else {
           flushDraft();
@@ -371,7 +395,6 @@ const bootApp = () => {
     return results;
   };
 
-  // 通道 2：HTML 代理備援
   const fetchHtmlViaProxy = async (targetUrl) => {
     const proxies = [
       async (u) => {
@@ -411,12 +434,13 @@ const bootApp = () => {
     let currentMonth = '最新情報';
     let currentEdition = '第二屆';
     let currentKingType = 'J-POP藝人';
+    let pendingImage = '';
 
     for (const sec of blocks) {
       const secText = (sec.textContent || '').replace(/\s+/g, ' ').trim();
       const imgs = [...sec.querySelectorAll('img')]
         .map((im) => normImg(im.getAttribute('src') || im.getAttribute('data-src') || '', 1200))
-        .filter((u) => u && !u.includes('gstatic.com') && !u.includes('favicon'));
+        .filter((u) => isValidContentImage(u) && !u.includes('gstatic.com') && !u.includes('favicon'));
 
       if (!secText && !imgs.length) continue;
 
@@ -429,6 +453,13 @@ const bootApp = () => {
       const monthOnly = secText.match(/^(\d{4}\s*年\s*\d{1,2}\s*月|\d{4}[\/.-]\d{1,2}|\d{1,2}\s*月)$/);
       if (monthOnly) {
         currentMonth = monthOnly[1].replace(/\s+/g, '');
+        pendingImage = '';
+        continue;
+      }
+
+      // 若該區塊只有圖片沒有文字，暫存給緊接著的下一則標題區塊
+      if (!secText && imgs.length) {
+        pendingImage = imgs[0];
         continue;
       }
 
@@ -446,7 +477,9 @@ const bootApp = () => {
         .map((a) => cleanUrl(a.getAttribute('href') || ''))
         .find((u) => u.startsWith('http') && !u.includes('sites.google.com/view/jpandmine')) || fallbackUrl;
 
-      const image = imgs[0] || '';
+      const image = imgs[0] || pendingImage || '';
+      pendingImage = '';
+
       const finalTitle = title || (mode === 'about' ? '關於日麥共同娛樂' : text.slice(0, 40));
       const finalText = title ? text : text.slice(40);
       if (!finalTitle && !finalText && !image) continue;
@@ -477,7 +510,6 @@ const bootApp = () => {
     return results;
   };
 
-  // 通道 3：讀取倉庫內既有備份 JSON
   const fetchLocalRepoJson = async () => {
     try {
       const res = await fetch(`./data/site-data.json?t=${Date.now()}`, {
@@ -506,17 +538,14 @@ const bootApp = () => {
         const url = isKing ? cfg.pages.king.url : cfg.pages.news[cat]?.url;
         if (!url) return;
 
-        // 1. 優先使用 Jina Reader
         const md = await fetchViaJinaReader(url);
         let parsed = parseJinaMarkdown(md, cat, url);
 
-        // 2. 若 Jina 無結果，改用 HTML 代理備援
         if (!parsed.length) {
           const html = await fetchHtmlViaProxy(url);
           parsed = parseGoogleSitesHtml(html, cat, url);
         }
 
-        // 3. 若仍無結果，檢查倉庫內 data/site-data.json 是否有既有資料
         if (!parsed.length && repoBackup) {
           const backupList = isKing ? repoBackup.king : repoBackup.news?.[cat];
           if (Array.isArray(backupList) && backupList.length) {
@@ -722,12 +751,14 @@ const bootApp = () => {
       list.forEach((it) => {
         const card = document.createElement('article');
         card.className = 'news-media-card';
-        if (it.image) {
+
+        if (isValidContentImage(it.image)) {
           const thumb = document.createElement('div');
           thumb.className = 'news-media-thumb';
           thumb.appendChild(makeImg(it.image, it.title));
           card.appendChild(thumb);
         }
+
         const body = document.createElement('div');
         body.className = 'news-media-body';
         body.innerHTML = `<h3 class="news-media-title">${escHtml(it.title)}</h3>${it.text ? `<p class="news-media-text">${escHtml(it.text)}</p>` : ''}<a class="news-media-link pill-btn" href="${cleanUrl(it.link) || fallbackUrl}" target="_blank" rel="noopener noreferrer">查看文章來源 ↗</a>`;
@@ -772,12 +803,14 @@ const bootApp = () => {
     list.forEach((it) => {
       const card = document.createElement('article');
       card.className = 'king-award-card';
-      if (it.image) {
+
+      if (isValidContentImage(it.image)) {
         const thumb = document.createElement('div');
         thumb.className = 'king-award-thumb';
         thumb.appendChild(makeImg(it.image, it.title));
         card.appendChild(thumb);
       }
+
       const body = document.createElement('div');
       body.className = 'king-award-body';
       body.innerHTML = `<div class="king-badges-row"><span class="king-badge edition">🏆 ${escHtml(it.edition)}日麥盃</span><span class="king-badge type">${escHtml(it.kingType)}</span></div><h3 class="king-winner-title">${escHtml(it.title)}</h3>${it.text ? `<p class="king-winner-desc">${escHtml(it.text)}</p>` : ''}`;
@@ -858,15 +891,7 @@ const bootApp = () => {
     ['anime', 'jpop', 'about'].forEach((k) => $(`reader-news-${k}`)?.classList.toggle('active', k === key));
 
     if (force) {
-      let hasDbData = false;
-      if (fbCtx.ready && fbCtx.db) {
-        const snap = await fbCtx.fns.getDoc(fbCtx.fns.doc(fbCtx.db, 'siteContent', 'main')).catch(() => null);
-        if (snap?.exists()) {
-          applySiteContent(snap.data());
-          hasDbData = true;
-        }
-      }
-      if (!hasDbData) await autoSyncFromOriginalSite(true);
+      await autoSyncFromOriginalSite(true);
     } else if (!(newsCache.get(key)?.length)) {
       autoSyncFromOriginalSite(false);
     }
@@ -879,15 +904,7 @@ const bootApp = () => {
   const loadKing = async (force = false) => {
     if ($('kingExternalOpen')) $('kingExternalOpen').href = cfg.pages.king.url;
     if (force) {
-      let hasDbData = false;
-      if (fbCtx.ready && fbCtx.db) {
-        const snap = await fbCtx.fns.getDoc(fbCtx.fns.doc(fbCtx.db, 'siteContent', 'main')).catch(() => null);
-        if (snap?.exists()) {
-          applySiteContent(snap.data());
-          hasDbData = true;
-        }
-      }
-      if (!hasDbData) await autoSyncFromOriginalSite(true);
+      await autoSyncFromOriginalSite(true);
     } else if (!kingItems.length) {
       autoSyncFromOriginalSite(false);
     }
@@ -958,7 +975,7 @@ const bootApp = () => {
     draftData.slides.forEach((s, idx) => {
       const card = document.createElement('div');
       card.className = 'admin-item-card';
-      const previewSrc = s.image.startsWith('./data/') ? `${s.image}?v=23&t=${dataBust}` : s.image;
+      const previewSrc = s.image.startsWith('./data/') ? `${s.image}?v=25&t=${dataBust}` : s.image;
 
       card.innerHTML = `
         <div class="admin-item-head">
@@ -1015,6 +1032,7 @@ const bootApp = () => {
     }
 
     list.forEach((it, idx) => {
+      const hasImg = isValidContentImage(it.image);
       const card = document.createElement('div');
       card.className = 'admin-item-card';
       card.innerHTML = `
@@ -1023,11 +1041,12 @@ const bootApp = () => {
           <button class="admin-del-btn pill-btn" type="button" data-news-del="${idx}">刪除</button>
         </div>
         <div class="admin-img-row">
-          <img class="admin-preview-img" src="${escAttr(it.image || './日麥商標.jpg')}" alt="預覽" onerror="this.src='./日麥商標.jpg'" />
+          ${hasImg ? `<img class="admin-preview-img" src="${escAttr(normImg(it.image))}" alt="預覽" onerror="this.style.display='none'" />` : ''}
           <label class="admin-upload-btn pill-btn">
             📷 選擇圖片
             <input type="file" accept="image/*" hidden data-news-file="${idx}" />
           </label>
+          ${hasImg ? `<button class="admin-del-btn pill-btn" type="button" data-news-clear-img="${idx}">移除圖片</button>` : ''}
         </div>
         <div class="admin-grid-2">
           <label class="admin-label">月份標記
@@ -1041,8 +1060,8 @@ const bootApp = () => {
           <textarea class="admin-textarea" data-news-field="text" data-idx="${idx}">${escHtml(it.text || '')}</textarea>
         </label>
         <div class="admin-grid-2">
-          <label class="admin-label">圖片網址
-            <input class="admin-input" type="text" value="${escAttr(it.image || '')}" data-news-field="image" data-idx="${idx}" />
+          <label class="admin-label">圖片網址（留空則不顯示圖片）
+            <input class="admin-input" type="text" placeholder="留空即不顯示圖片" value="${escAttr(hasImg ? it.image : '')}" data-news-field="image" data-idx="${idx}" />
           </label>
           <label class="admin-label">原文章連結
             <input class="admin-input" type="url" value="${escAttr(it.link || '')}" data-news-field="link" data-idx="${idx}" />
@@ -1057,6 +1076,9 @@ const bootApp = () => {
     });
     wrap.querySelectorAll('[data-news-del]').forEach((btn) => {
       btn.onclick = (e) => { draftData.news[cat].splice(Number(e.target.dataset.newsDel), 1); renderAdminNewsForm(); };
+    });
+    wrap.querySelectorAll('[data-news-clear-img]').forEach((btn) => {
+      btn.onclick = (e) => { draftData.news[cat][Number(e.target.dataset.newsClearImg)].image = ''; renderAdminNewsForm(); };
     });
     wrap.querySelectorAll('[data-news-file]').forEach((fileInp) => {
       fileInp.onchange = async (e) => {
@@ -1079,6 +1101,7 @@ const bootApp = () => {
     }
 
     draftData.king.forEach((it, idx) => {
+      const hasImg = isValidContentImage(it.image);
       const card = document.createElement('div');
       card.className = 'admin-item-card';
       card.innerHTML = `
@@ -1087,11 +1110,12 @@ const bootApp = () => {
           <button class="admin-del-btn pill-btn" type="button" data-king-del="${idx}">刪除</button>
         </div>
         <div class="admin-img-row">
-          <img class="admin-preview-img" src="${escAttr(it.image || './日麥商標.jpg')}" alt="預覽" onerror="this.src='./日麥商標.jpg'" />
+          ${hasImg ? `<img class="admin-preview-img" src="${escAttr(normImg(it.image))}" alt="預覽" onerror="this.style.display='none'" />` : ''}
           <label class="admin-upload-btn pill-btn">
             📷 選擇圖片
             <input type="file" accept="image/*" hidden data-king-file="${idx}" />
           </label>
+          ${hasImg ? `<button class="admin-del-btn pill-btn" type="button" data-king-clear-img="${idx}">移除圖片</button>` : ''}
         </div>
         <div class="admin-grid-2">
           <label class="admin-label">屆數
@@ -1116,8 +1140,8 @@ const bootApp = () => {
         <label class="admin-label">得獎說明
           <textarea class="admin-textarea" data-king-field="text" data-idx="${idx}">${escHtml(it.text || '')}</textarea>
         </label>
-        <label class="admin-label">圖片網址
-          <input class="admin-input" type="text" value="${escAttr(it.image || '')}" data-king-field="image" data-idx="${idx}" />
+        <label class="admin-label">圖片網址（留空則不顯示圖片）
+          <input class="admin-input" type="text" placeholder="留空即不顯示圖片" value="${escAttr(hasImg ? it.image : '')}" data-king-field="image" data-idx="${idx}" />
         </label>
       `;
       wrap.appendChild(card);
@@ -1133,6 +1157,9 @@ const bootApp = () => {
     });
     wrap.querySelectorAll('[data-king-del]').forEach((btn) => {
       btn.onclick = (e) => { draftData.king.splice(Number(e.target.dataset.kingDel), 1); renderAdminKingForm(); };
+    });
+    wrap.querySelectorAll('[data-king-clear-img]').forEach((btn) => {
+      btn.onclick = (e) => { draftData.king[Number(e.target.dataset.kingClearImg)].image = ''; renderAdminKingForm(); };
     });
     wrap.querySelectorAll('[data-king-file]').forEach((fileInp) => {
       fileInp.onchange = async (e) => {
@@ -1194,7 +1221,7 @@ const bootApp = () => {
         triggerBtn.disabled = true;
         triggerBtn.textContent = '⏳ 抓取中...';
       }
-      if (statusEl) statusEl.textContent = '⏳ 正在透過雙通道從原網站抓取圖文...';
+      if (statusEl) statusEl.textContent = '⏳ 正在重新抓取並對齊原網站圖文...';
 
       const pulled = await pullOriginalSiteContent(cats);
       if (cats.includes('anime')) draftData.news.anime = pulled.anime;
@@ -1216,7 +1243,7 @@ const bootApp = () => {
         if (statusEl) statusEl.textContent = warnMsg;
         if ($('firebaseStatusInfo')) $('firebaseStatusInfo').textContent = warnMsg;
       } else {
-        const okMsg = `✅ 已抓回共 ${totalCount} 筆資料（動漫 ${pulled.anime.length} 則、J-POP ${pulled.jpop.length} 則、關於日麥 ${pulled.about.length} 則、人氣王 ${pulled.king.length} 筆），編輯後請按「儲存並發布全站」。`;
+        const okMsg = `✅ 已抓回共 ${totalCount} 筆資料（動漫 ${pulled.anime.length} 則、J-POP ${pulled.jpop.length} 則、關於日麥 ${pulled.about.length} 則、人氣王 ${pulled.king.length} 筆），確認無誤請按「儲存並發布全站」。`;
         if (statusEl) statusEl.textContent = okMsg;
         if ($('firebaseStatusInfo')) $('firebaseStatusInfo').textContent = okMsg;
       }
@@ -1357,6 +1384,17 @@ const bootApp = () => {
       draftData.updatedAt = new Date().toISOString();
       draftData.slides.forEach((s, i) => { s.order = i + 1; });
 
+      ['anime', 'jpop', 'about'].forEach((k) => {
+        draftData.news[k] = (draftData.news[k] || []).map((item) => ({
+          ...item,
+          image: isValidContentImage(item.image) ? normImg(item.image) : ''
+        }));
+      });
+      draftData.king = (draftData.king || []).map((item) => ({
+        ...item,
+        image: isValidContentImage(item.image) ? normImg(item.image) : ''
+      }));
+
       const byteSize = new Blob([JSON.stringify(draftData)]).size;
       if (byteSize > 980000) {
         statusEl.textContent = '⚠️ 圖片總容量超過免費資料庫 1MB 上限，請改用圖片網址或減少本機上傳張數';
@@ -1433,7 +1471,7 @@ const bootApp = () => {
     }
   })();
 
-  navigator.serviceWorker?.register('./sw.js?v=23').catch(() => {});
+  navigator.serviceWorker?.register('./sw.js?v=25').catch(() => {});
 };
 
 if (document.readyState === 'loading') {
