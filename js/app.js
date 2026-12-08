@@ -58,7 +58,7 @@ const bootApp = () => {
 
   const cfg = window.JPMINE_CONFIG ? { ...fallbackCfg, ...window.JPMINE_CONFIG } : fallbackCfg;
   const $ = (id) => document.getElementById(id);
-  const CACHE_DATA_KEY = 'jpmine_firebase_cache_v25';
+  const CACHE_DATA_KEY = 'jpmine_firebase_cache_v26';
 
   const newsCache = new Map();
   let kingItems = [];
@@ -70,9 +70,11 @@ const bootApp = () => {
   let dataBust = Date.now();
   let activeNews = 'anime';
   let isPullingSite = false;
+  let lastPullError = '';
 
   let fbCtx = { ready: false, auth: null, db: null, fns: null, error: '' };
 
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const escAttr = (s = '') =>
     String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const escHtml = (s = '') =>
@@ -119,7 +121,7 @@ const bootApp = () => {
 
   const makeImg = (raw, alt, eager = false) => {
     let src = normImg(raw) || cfg.fallbackLogo;
-    if (src.startsWith('./data/')) src = `${src}?v=25&t=${dataBust}`;
+    if (src.startsWith('./data/')) src = `${src}?v=26&t=${dataBust}`;
     const img = Object.assign(document.createElement('img'), {
       src,
       alt: alt || '日麥共同娛樂',
@@ -146,7 +148,7 @@ const bootApp = () => {
     return img;
   };
 
-  // ==================== 原網站（Google Sites）雙通道抓取與解析引擎 ====================
+  // ==================== 原網站（Google Sites）多通道抓取與精準解析引擎 ====================
   const NAV_NOISE = new Set([
     '日麥共同娛樂',
     '首頁',
@@ -156,7 +158,9 @@ const bootApp = () => {
     '關於日麥',
     '日麥盃人氣王',
     '得獎名單',
+    '得獎名單🏆',
     '表單區',
+    'More',
     'Search this site',
     'Embedded Files',
     'Skip to main content',
@@ -171,21 +175,37 @@ const bootApp = () => {
     const t = s.trim();
     if (!t) return true;
     if (NAV_NOISE.has(t)) return true;
-    if (/^(Search this site|Skip to|Report abuse|Page details|Page updated)/i.test(t)) return true;
+    if (/^(Search this site|Skip to|Report abuse|Page details|Page updated|More)$/i.test(t)) return true;
+    if (/社群媒體帳號連結|歡迎追蹤/.test(t)) return true;
     return false;
   };
 
+  const mapKingCategory = (rawHeading = '') => {
+    const clean = rawHeading.replace(/[^\u4e00-\u9fa5A-Za-z0-9-]/g, '');
+    if (!clean) return '';
+    if (clean.includes('每日一首')) return '每日一首';
+    if (clean.includes('動漫角色')) return '動漫角色';
+    if (clean.includes('動漫情侶')) return '動漫情侶';
+    if (clean.includes('動漫作品')) return '動漫作品';
+    if (clean.toUpperCase().includes('J-POP') || clean.toUpperCase().includes('JPOP')) return 'J-POP藝人';
+    return '';
+  };
+
+  // 通道 1：Jina Reader（依序請求避免觸發 429 頻率限制）
   const fetchViaJinaReader = async (targetUrl) => {
     try {
       const res = await fetch(`https://r.jina.ai/${targetUrl}`, {
         cache: 'no-store',
-        signal: AbortSignal.timeout(15000)
+        signal: AbortSignal.timeout(18000)
       });
       if (!res.ok) return '';
       const text = await res.text();
-      if (text && text.length > 200) return text;
-    } catch (_) {}
-    return '';
+      if (!text || text.length < 180) return '';
+      if (text.startsWith('{"code":429') || text.includes('Rate limit exceeded')) return '';
+      return text;
+    } catch (_) {
+      return '';
+    }
   };
 
   const parseJinaMarkdown = (mdText, mode, fallbackUrl) => {
@@ -193,7 +213,15 @@ const bootApp = () => {
     const marker = 'Markdown Content:';
     const idx = mdText.indexOf(marker);
     const body = idx >= 0 ? mdText.slice(idx + marker.length) : mdText;
-    const rawLines = body.split(/\r?\n/);
+
+    // 預處理：把同行黏在一起的「![](圖片)## 標題」或「![](圖片)文字」拆成獨立行
+    const expandedLines = [];
+    for (const raw of body.split(/\r?\n/)) {
+      const splitLine = raw
+        .replace(/(!\[[^\]]*\]\([^)]+\))\s*(#{1,4}\s+.+)/g, '$1\n$2')
+        .replace(/(!\[[^\]]*\]\([^)]+\))\s*(\*\*[^*]+\*\*)/g, '$1\n$2');
+      expandedLines.push(...splitLine.split(/\r?\n/));
+    }
 
     const results = [];
     const seen = new Set();
@@ -210,32 +238,39 @@ const bootApp = () => {
       const link = draft.link || fallbackUrl;
       draft = null;
 
+      if (mode === 'king') {
+        // 人氣王若只有屆數標題但無得獎內容與圖片（例如尚未公布的分類），不建立空卡片
+        if (!text && !image) return;
+        const finalTitle = title || `${currentEdition} ${currentKingType} 得獎名單`;
+        const key = `${currentEdition}|${currentKingType}|${finalTitle}|${text.slice(0, 40)}`;
+        if (seen.has(key)) return;
+        seen.add(key);
+        results.push({
+          edition: currentEdition,
+          kingType: currentKingType,
+          title: finalTitle,
+          text,
+          image,
+          link
+        });
+        return;
+      }
+
       if (!title && !text && !image) return;
       if (isNoiseLine(title) && !text && !image) return;
       if (!title && text.length < 4 && !image) return;
 
-      const key = `${title}|${text.slice(0, 40)}|${image.slice(-30)}`;
+      const key = `${currentMonth}|${title}|${text.slice(0, 40)}|${image.slice(-30)}`;
       if (seen.has(key)) return;
       seen.add(key);
 
-      if (mode === 'king') {
-        results.push({
-          edition: currentEdition,
-          kingType: currentKingType,
-          title: title || text.slice(0, 42) || '日麥盃得獎名單',
-          text: title ? text : '',
-          image,
-          link
-        });
-      } else {
-        results.push({
-          month: mode === 'about' ? '關於日麥' : currentMonth,
-          title: title || (mode === 'about' ? '關於日麥共同娛樂' : text.slice(0, 42)),
-          text: title ? text : text.slice(42),
-          image,
-          link
-        });
-      }
+      results.push({
+        month: mode === 'about' ? '關於日麥' : currentMonth,
+        title: title || (mode === 'about' ? '關於日麥共同娛樂' : text.slice(0, 42)),
+        text: title ? text : text.slice(42),
+        image,
+        link
+      });
     };
 
     const ensureDraft = () => {
@@ -243,10 +278,9 @@ const bootApp = () => {
       return draft;
     };
 
-    // 前瞻取得圖片後方的第一個有效文字行，判斷此圖片是否屬於下一張卡片的封面
     const peekNextContentLine = (startIdx) => {
-      for (let j = startIdx + 1; j < rawLines.length; j++) {
-        const l = rawLines[j].trim();
+      for (let j = startIdx + 1; j < expandedLines.length; j++) {
+        const l = expandedLines[j].trim();
         if (!l || /^[=-]{3,}$/.test(l)) continue;
         if (isNoiseLine(l.replace(/^#{1,4}\s+/, '').replace(/\*\*/g, ''))) continue;
         return l;
@@ -254,13 +288,17 @@ const bootApp = () => {
       return '';
     };
 
-    for (let i = 0; i < rawLines.length; i++) {
-      let line = rawLines[i].trim();
+    for (let i = 0; i < expandedLines.length; i++) {
+      let line = expandedLines[i].trim();
       if (!line) continue;
-
       if (/^[=-]{3,}$/.test(line)) continue;
 
-      const nextLine = (rawLines[i + 1] || '').trim();
+      // 略過頁尾社群追蹤列（避免抓成假新聞或假得獎名單）
+      if (/社群媒體帳號連結|歡迎追蹤|instagram\.com\/jpandmine|threads\.com\/@jpandmine/i.test(line)) {
+        continue;
+      }
+
+      const nextLine = (expandedLines[i + 1] || '').trim();
       const isSetextHeading = nextLine.length >= 3 && /^[=-]{3,}$/.test(nextLine);
       const hashMatch = line.match(/^#{1,4}\s+(.+)$/);
 
@@ -268,30 +306,26 @@ const bootApp = () => {
         const headingText = (hashMatch ? hashMatch[1] : line).replace(/\*\*/g, '').trim();
         if (isNoiseLine(headingText)) continue;
 
-        const monthMatch = headingText.match(/^(\d{4}\s*年\s*\d{1,2}\s*月|\d{4}[\/.-]\d{1,2}|\d{1,2}\s*月)$/);
+        // 支援「⬇️ 2025年7月 ⬇️」或「2025年7月」月份標記
+        const cleanMonthText = headingText.replace(/[⬇️⬇↓\s]+/g, '');
+        const monthMatch = cleanMonthText.match(/^(\d{4}年\d{1,2}月|\d{4}[\/.-]\d{1,2}|\d{1,2}月)$/);
         if (monthMatch) {
           flushDraft();
-          currentMonth = monthMatch[1].replace(/\s+/g, '');
+          currentMonth = monthMatch[1];
           continue;
         }
 
         if (mode === 'king') {
-          if (headingText.includes('第一屆') && headingText.length < 20) {
-            flushDraft();
-            currentEdition = '第一屆';
-            continue;
-          }
-          if (headingText.includes('第二屆') && headingText.length < 20) {
-            flushDraft();
-            currentEdition = '第二屆';
-            continue;
-          }
-          const matchedType = ['J-POP藝人', '動漫角色', '動漫情侶', '動漫作品', '每日一首'].find(
-            (kt) => headingText.includes(kt) && headingText.length < 22
-          );
-          if (matchedType) {
+          const matchedType = mapKingCategory(headingText);
+          if (matchedType && headingText.length < 24) {
             flushDraft();
             currentKingType = matchedType;
+            continue;
+          }
+          if (/^第[一二三四五]屆[：:]?$/.test(headingText)) {
+            flushDraft();
+            currentEdition = headingText.replace(/[：:]/g, '');
+            draft = { title: `${currentEdition} ${currentKingType} 得獎名單`, texts: [], image: '', link: '' };
             continue;
           }
         }
@@ -305,22 +339,21 @@ const bootApp = () => {
         continue;
       }
 
+      // 擷取圖片 ![alt](url)
       const imgMatch = line.match(/!\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/);
       if (imgMatch) {
         const imgUrl = normImg(imgMatch[1], 1200);
         if (isValidContentImage(imgUrl) && !imgUrl.includes('gstatic.com') && !imgUrl.includes('favicon')) {
           if (draft) {
             if (draft.image || draft.texts.length > 0) {
-              // 上一張卡片已有圖片或內文，先結算上一張
               flushDraft();
             } else if (draft.title) {
-              // 上一張卡片只有標題（無圖片）；若本圖片後面緊跟新標題，代表本圖片屬於下一張卡片
               const upcoming = peekNextContentLine(i);
               const upcomingClean = upcoming.replace(/^#{1,4}\s+/, '').replace(/\*\*/g, '').trim();
               const isUpcomingNewTitle =
                 /^#{1,4}\s+/.test(upcoming) ||
                 /^\*\*.+\*\*$/.test(upcoming) ||
-                (upcomingClean.length > 0 && upcomingClean.length <= 45 && !upcoming.startsWith('!['));
+                (upcomingClean.length > 0 && upcomingClean.length <= 50 && !upcoming.startsWith('!['));
               if (isUpcomingNewTitle) {
                 flushDraft();
               }
@@ -336,9 +369,11 @@ const bootApp = () => {
         continue;
       }
 
-      const bulletNavMatch = line.match(/^[-*]\s+\[([^\]]+)\]\((https?:\/\/sites\.google\.com\/view\/jpandmine[^)]*)\)$/);
+      // 略過頁首導覽列連結
+      const bulletNavMatch = line.match(/^[-*+]\s+\[([^\]]+)\]\((https?:\/\/sites\.google\.com\/view\/jpandmine[^)]*)\)$/);
       if (bulletNavMatch) continue;
 
+      // 擷取文章來源連結
       const linkMatch = line.match(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/);
       if (linkMatch) {
         const label = linkMatch[1].trim();
@@ -348,27 +383,24 @@ const bootApp = () => {
           ensureDraft().link = href;
         }
         line = line.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '$1').trim();
-        if (!line || /^(查看|點此|前往|連結|來源|原網頁)/.test(line)) continue;
+        if (!line || /^(文章網址|文章來源|新聞網址|連結網址|查看|點此|前往|連結|來源|原網頁)\d*源?$/.test(line)) continue;
       }
 
-      const boldLineMatch = line.match(/^\*\*(.+)\*\*$/);
-      if (boldLineMatch) {
-        const bText = boldLineMatch[1].trim();
-        if (isNoiseLine(bText)) continue;
-        const mMatch = bText.match(/^(\d{4}\s*年\s*\d{1,2}\s*月|\d{1,2}\s*月)$/);
-        if (mMatch) {
-          flushDraft();
-          currentMonth = mMatch[1].replace(/\s+/g, '');
-          continue;
-        }
-        if (draft && draft.image && !draft.title && draft.texts.length === 0) {
-          draft.title = bText;
-        } else if (draft && !draft.title && draft.texts.length === 0) {
-          draft.title = bText;
-        } else {
-          flushDraft();
-          draft = { title: bText, texts: [], image: '', link: '' };
-        }
+      // 純文字月份標記（例如：⬇️ 2025年7月 ⬇️）
+      const plainMonthCandidate = line.replace(/\*\*/g, '').replace(/[⬇️⬇↓\s]+/g, '');
+      const plainMonthMatch = plainMonthCandidate.match(/^(\d{4}年\d{1,2}月|\d{4}[\/.-]\d{1,2}|\d{1,2}月)$/);
+      if (plainMonthMatch) {
+        flushDraft();
+        currentMonth = plainMonthMatch[1];
+        continue;
+      }
+
+      // 人氣王屆數標記（例如：第一屆：、第二屆：）
+      const cleanEditionLine = line.replace(/\*\*/g, '').trim();
+      if (mode === 'king' && /^第[一二三四五]屆[：:]?$/.test(cleanEditionLine)) {
+        flushDraft();
+        currentEdition = cleanEditionLine.replace(/[：:]/g, '');
+        draft = { title: `${currentEdition} ${currentKingType} 得獎名單`, texts: [], image: '', link: '' };
         continue;
       }
 
@@ -376,17 +408,27 @@ const bootApp = () => {
       if (isNoiseLine(plain)) continue;
 
       if (mode === 'king') {
-        if (plain.includes('第一屆')) currentEdition = '第一屆';
-        if (plain.includes('第二屆')) currentEdition = '第二屆';
-        for (const kt of ['J-POP藝人', '動漫角色', '動漫情侶', '動漫作品', '每日一首']) {
-          if (plain.includes(kt)) currentKingType = kt;
+        const matchedType = mapKingCategory(plain);
+        if (matchedType && plain.length < 24) {
+          flushDraft();
+          currentKingType = matchedType;
+          continue;
         }
       }
 
       const d = ensureDraft();
-      if (!d.title && plain.length <= 45) {
+      // 避免 Google Sites 標題後緊跟重複內文段落
+      if (d.title && (plain === d.title || d.title.startsWith(plain) || plain.startsWith(d.title))) {
+        if (plain.length > d.title.length && plain.length <= 65) d.title = plain;
+        continue;
+      }
+
+      if (!d.title && plain.length <= 50 && mode !== 'king') {
         d.title = plain;
       } else {
+        if (mode === 'king' && !d.title) {
+          d.title = `${currentEdition} ${currentKingType} 得獎名單`;
+        }
         d.texts.push(plain);
       }
     }
@@ -395,20 +437,19 @@ const bootApp = () => {
     return results;
   };
 
+  // 通道 2：多組 HTML 代理備援
   const fetchHtmlViaProxy = async (targetUrl) => {
     const proxies = [
       async (u) => {
-        const r = await fetch(`https://api.allorigins.win/get?url=${encodeURIComponent(u)}`, { signal: AbortSignal.timeout(10000) });
-        if (!r.ok) return '';
-        const j = await r.json();
-        return j?.contents || '';
-      },
-      async (u) => {
-        const r = await fetch(`https://corsproxy.io/?${encodeURIComponent(u)}`, { signal: AbortSignal.timeout(10000) });
+        const r = await fetch(`https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(u)}`, { signal: AbortSignal.timeout(12000) });
         return r.ok ? await r.text() : '';
       },
       async (u) => {
-        const r = await fetch(`https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(u)}`, { signal: AbortSignal.timeout(10000) });
+        const r = await fetch(`https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`, { signal: AbortSignal.timeout(12000) });
+        return r.ok ? await r.text() : '';
+      },
+      async (u) => {
+        const r = await fetch(`https://thingproxy.freeboard.io/fetch/${u}`, { signal: AbortSignal.timeout(12000) });
         return r.ok ? await r.text() : '';
       }
     ];
@@ -438,26 +479,22 @@ const bootApp = () => {
 
     for (const sec of blocks) {
       const secText = (sec.textContent || '').replace(/\s+/g, ' ').trim();
+      if (/社群媒體帳號連結|歡迎追蹤/.test(secText)) continue;
+
       const imgs = [...sec.querySelectorAll('img')]
         .map((im) => normImg(im.getAttribute('src') || im.getAttribute('data-src') || '', 1200))
         .filter((u) => isValidContentImage(u) && !u.includes('gstatic.com') && !u.includes('favicon'));
 
       if (!secText && !imgs.length) continue;
 
-      if (secText.includes('第一屆')) currentEdition = '第一屆';
-      if (secText.includes('第二屆')) currentEdition = '第二屆';
-      for (const kt of ['J-POP藝人', '動漫角色', '動漫情侶', '動漫作品', '每日一首']) {
-        if (secText.includes(kt)) currentKingType = kt;
-      }
-
-      const monthOnly = secText.match(/^(\d{4}\s*年\s*\d{1,2}\s*月|\d{4}[\/.-]\d{1,2}|\d{1,2}\s*月)$/);
+      const cleanMonth = secText.replace(/[⬇️⬇↓\s]+/g, '');
+      const monthOnly = cleanMonth.match(/^(\d{4}年\d{1,2}月|\d{4}[\/.-]\d{1,2}|\d{1,2}月)$/);
       if (monthOnly) {
-        currentMonth = monthOnly[1].replace(/\s+/g, '');
+        currentMonth = monthOnly[1];
         pendingImage = '';
         continue;
       }
 
-      // 若該區塊只有圖片沒有文字，暫存給緊接著的下一則標題區塊
       if (!secText && imgs.length) {
         pendingImage = imgs[0];
         continue;
@@ -466,6 +503,13 @@ const bootApp = () => {
       const hEl = sec.querySelector('h1, h2, h3, [role="heading"]');
       const title = hEl ? hEl.textContent.replace(/\s+/g, ' ').trim() : '';
       if (isNoiseLine(title) && secText.length < 30 && !imgs.length) continue;
+
+      if (mode === 'king') {
+        const kt = mapKingCategory(title || secText);
+        if (kt) currentKingType = kt;
+        if (secText.includes('第一屆')) currentEdition = '第一屆';
+        if (secText.includes('第二屆')) currentEdition = '第二屆';
+      }
 
       const textParts = [...sec.querySelectorAll('p, li, span.C9DxTc')]
         .map((el) => el.textContent.replace(/\s+/g, ' ').trim())
@@ -483,6 +527,7 @@ const bootApp = () => {
       const finalTitle = title || (mode === 'about' ? '關於日麥共同娛樂' : text.slice(0, 40));
       const finalText = title ? text : text.slice(40);
       if (!finalTitle && !finalText && !image) continue;
+      if (mode === 'king' && !finalText && !image) continue;
 
       const key = `${finalTitle}|${finalText.slice(0, 40)}|${image.slice(-30)}`;
       if (seen.has(key)) continue;
@@ -492,7 +537,7 @@ const bootApp = () => {
         results.push({
           edition: currentEdition,
           kingType: currentKingType,
-          title: finalTitle || '日麥盃得獎名單',
+          title: finalTitle || `${currentEdition} ${currentKingType} 得獎名單`,
           text: finalText,
           image,
           link: extLink
@@ -521,6 +566,7 @@ const bootApp = () => {
     return null;
   };
 
+  // 依序排隊抓取各分類，優先處理使用者正在瀏覽的分頁，避免並發觸發 429
   const pullOriginalSiteContent = async (categories = ['anime', 'jpop', 'about', 'king']) => {
     const out = {
       anime: newsCache.get('anime') || [],
@@ -529,37 +575,42 @@ const bootApp = () => {
       king: kingItems || [],
       fetchedCount: 0
     };
+    lastPullError = '';
 
     const repoBackup = await fetchLocalRepoJson();
 
-    await Promise.all(
-      categories.map(async (cat) => {
-        const isKing = cat === 'king';
-        const url = isKing ? cfg.pages.king.url : cfg.pages.news[cat]?.url;
-        if (!url) return;
+    for (let idx = 0; idx < categories.length; idx++) {
+      const cat = categories[idx];
+      const isKing = cat === 'king';
+      const url = isKing ? cfg.pages.king.url : cfg.pages.news[cat]?.url;
+      if (!url) continue;
 
-        const md = await fetchViaJinaReader(url);
-        let parsed = parseJinaMarkdown(md, cat, url);
+      if (idx > 0) await sleep(350);
 
-        if (!parsed.length) {
-          const html = await fetchHtmlViaProxy(url);
-          parsed = parseGoogleSitesHtml(html, cat, url);
+      const md = await fetchViaJinaReader(url);
+      let parsed = parseJinaMarkdown(md, cat, url);
+
+      if (!parsed.length) {
+        const html = await fetchHtmlViaProxy(url);
+        parsed = parseGoogleSitesHtml(html, cat, url);
+      }
+
+      if (!parsed.length && repoBackup) {
+        const backupList = isKing ? repoBackup.king : repoBackup.news?.[cat];
+        if (Array.isArray(backupList) && backupList.length) {
+          parsed = backupList;
         }
+      }
 
-        if (!parsed.length && repoBackup) {
-          const backupList = isKing ? repoBackup.king : repoBackup.news?.[cat];
-          if (Array.isArray(backupList) && backupList.length) {
-            parsed = backupList;
-          }
-        }
+      if (parsed.length) {
+        out[cat] = parsed;
+        out.fetchedCount += parsed.length;
+      }
+    }
 
-        if (parsed.length) {
-          out[cat] = parsed;
-          out.fetchedCount += parsed.length;
-        }
-      })
-    );
-
+    if (out.fetchedCount === 0) {
+      lastPullError = '代理伺服器暫時無回應，請點擊右上角「↻」重試或直接前往原網頁。';
+    }
     return out;
   };
 
@@ -720,7 +771,8 @@ const bootApp = () => {
     }
 
     if (!items.length) {
-      pane.innerHTML = `<div class="empty-state-card"><p>尚未建立此分類文章，可直接前往官方原網頁查看。</p><a class="fallback-cta-btn pill-btn" href="${fallbackUrl}" target="_blank" rel="noopener noreferrer">前往原網頁 ↗</a></div>`;
+      const msg = lastPullError || '尚未建立此分類文章，可直接前往官方原網頁查看。';
+      pane.innerHTML = `<div class="empty-state-card"><p>${escHtml(msg)}</p><a class="fallback-cta-btn pill-btn" href="${fallbackUrl}" target="_blank" rel="noopener noreferrer">前往原網頁 ↗</a></div>`;
       return;
     }
 
@@ -761,7 +813,7 @@ const bootApp = () => {
 
         const body = document.createElement('div');
         body.className = 'news-media-body';
-        body.innerHTML = `<h3 class="news-media-title">${escHtml(it.title)}</h3>${it.text ? `<p class="news-media-text">${escHtml(it.text)}</p>` : ''}<a class="news-media-link pill-btn" href="${cleanUrl(it.link) || fallbackUrl}" target="_blank" rel="noopener noreferrer">查看文章來源 ↗</a>`;
+        body.innerHTML = `<h3 class="news-media-title">${escHtml(it.title)}</h3>${it.text ? `<p class="news-media-text" style="white-space:pre-line;">${escHtml(it.text)}</p>` : ''}<a class="news-media-link pill-btn" href="${cleanUrl(it.link) || fallbackUrl}" target="_blank" rel="noopener noreferrer">查看文章來源 ↗</a>`;
         card.appendChild(body);
         grid.appendChild(card);
       });
@@ -794,7 +846,8 @@ const bootApp = () => {
     );
 
     if (!list.length) {
-      pane.innerHTML = `<div class="empty-state-card"><p>目前篩選條件尚無對應得獎紀錄。</p><a class="fallback-cta-btn pill-btn" href="${cfg.pages.king.url}" target="_blank" rel="noopener noreferrer">前往得獎名單原網頁 ↗</a></div>`;
+      const msg = !kingItems.length && lastPullError ? lastPullError : '目前篩選條件尚無對應得獎紀錄。';
+      pane.innerHTML = `<div class="empty-state-card"><p>${escHtml(msg)}</p><a class="fallback-cta-btn pill-btn" href="${cfg.pages.king.url}" target="_blank" rel="noopener noreferrer">前往得獎名單原網頁 ↗</a></div>`;
       return;
     }
 
@@ -813,7 +866,7 @@ const bootApp = () => {
 
       const body = document.createElement('div');
       body.className = 'king-award-body';
-      body.innerHTML = `<div class="king-badges-row"><span class="king-badge edition">🏆 ${escHtml(it.edition)}日麥盃</span><span class="king-badge type">${escHtml(it.kingType)}</span></div><h3 class="king-winner-title">${escHtml(it.title)}</h3>${it.text ? `<p class="king-winner-desc">${escHtml(it.text)}</p>` : ''}`;
+      body.innerHTML = `<div class="king-badges-row"><span class="king-badge edition">🏆 ${escHtml(it.edition)}日麥盃</span><span class="king-badge type">${escHtml(it.kingType)}</span></div><h3 class="king-winner-title">${escHtml(it.title)}</h3>${it.text ? `<p class="king-winner-desc" style="white-space:pre-line;">${escHtml(it.text)}</p>` : ''}`;
       card.appendChild(body);
       grid.appendChild(card);
     });
@@ -821,7 +874,8 @@ const bootApp = () => {
     pane.appendChild(grid);
   };
 
-  const applySiteContent = (data) => {
+  // 防止 Firebase 空陣列把已從原網站抓到的內容覆蓋成空白
+  const applySiteContent = (data, allowEmptyOverwrite = false) => {
     if (!data) return;
     siteJson = data;
     try { localStorage.setItem(CACHE_DATA_KEY, JSON.stringify(data)); } catch (_) {}
@@ -829,21 +883,27 @@ const bootApp = () => {
     bindLinks(data.links);
     renderCarousel(data.slides?.length ? data.slides : cfg.defaultSlides);
 
-    newsCache.set('anime', data.news?.anime || []);
-    newsCache.set('jpop', data.news?.jpop || []);
-    newsCache.set('about', data.news?.about || []);
+    ['anime', 'jpop', 'about'].forEach((k) => {
+      const incoming = Array.isArray(data.news?.[k]) ? data.news[k] : [];
+      if (incoming.length > 0 || allowEmptyOverwrite || !(newsCache.get(k)?.length)) {
+        newsCache.set(k, incoming);
+      }
+    });
     renderNews(activeNews);
 
-    kingItems = data.king || [];
+    const incomingKing = Array.isArray(data.king) ? data.king : [];
+    if (incomingKing.length > 0 || allowEmptyOverwrite || !kingItems.length) {
+      kingItems = incomingKing;
+    }
     renderKing();
   };
 
-  const autoSyncFromOriginalSite = async (force = false) => {
+  const autoSyncFromOriginalSite = async (force = false, priorityOrder = ['anime', 'king', 'jpop', 'about']) => {
     if (isPullingSite) return;
     const hasContent =
-      (newsCache.get('anime')?.length || 0) > 0 ||
-      (newsCache.get('jpop')?.length || 0) > 0 ||
-      (newsCache.get('about')?.length || 0) > 0 ||
+      (newsCache.get('anime')?.length || 0) > 0 &&
+      (newsCache.get('jpop')?.length || 0) > 0 &&
+      (newsCache.get('about')?.length || 0) > 0 &&
       kingItems.length > 0;
     if (hasContent && !force) return;
 
@@ -852,7 +912,7 @@ const bootApp = () => {
     renderKing();
 
     try {
-      const pulled = await pullOriginalSiteContent(['anime', 'jpop', 'about', 'king']);
+      const pulled = await pullOriginalSiteContent(priorityOrder);
       const merged = {
         updatedAt: new Date().toISOString(),
         links: siteJson?.links || {
@@ -863,14 +923,14 @@ const bootApp = () => {
         },
         slides: siteJson?.slides?.length ? siteJson.slides : cfg.defaultSlides,
         news: {
-          anime: pulled.anime,
-          jpop: pulled.jpop,
-          about: pulled.about
+          anime: pulled.anime.length ? pulled.anime : (newsCache.get('anime') || []),
+          jpop: pulled.jpop.length ? pulled.jpop : (newsCache.get('jpop') || []),
+          about: pulled.about.length ? pulled.about : (newsCache.get('about') || [])
         },
-        king: pulled.king
+        king: pulled.king.length ? pulled.king : kingItems
       };
       isPullingSite = false;
-      applySiteContent(merged);
+      applySiteContent(merged, false);
     } catch (_) {
       isPullingSite = false;
       renderNews(activeNews);
@@ -891,9 +951,9 @@ const bootApp = () => {
     ['anime', 'jpop', 'about'].forEach((k) => $(`reader-news-${k}`)?.classList.toggle('active', k === key));
 
     if (force) {
-      await autoSyncFromOriginalSite(true);
+      await autoSyncFromOriginalSite(true, [key]);
     } else if (!(newsCache.get(key)?.length)) {
-      autoSyncFromOriginalSite(false);
+      autoSyncFromOriginalSite(false, [key, 'king', 'anime', 'jpop', 'about'].filter((v, i, a) => a.indexOf(v) === i));
     }
     renderNews(key);
   };
@@ -904,9 +964,9 @@ const bootApp = () => {
   const loadKing = async (force = false) => {
     if ($('kingExternalOpen')) $('kingExternalOpen').href = cfg.pages.king.url;
     if (force) {
-      await autoSyncFromOriginalSite(true);
+      await autoSyncFromOriginalSite(true, ['king']);
     } else if (!kingItems.length) {
-      autoSyncFromOriginalSite(false);
+      autoSyncFromOriginalSite(false, ['king', 'anime', 'jpop', 'about']);
     }
     renderKing();
   };
@@ -917,12 +977,12 @@ const bootApp = () => {
 
   try {
     const cached = JSON.parse(localStorage.getItem(CACHE_DATA_KEY) || 'null');
-    if (cached) applySiteContent(cached);
+    if (cached) applySiteContent(cached, false);
     else renderCarousel(cfg.defaultSlides);
   } catch (_) {
     renderCarousel(cfg.defaultSlides);
   }
-  autoSyncFromOriginalSite(false);
+  autoSyncFromOriginalSite(false, ['anime', 'king', 'jpop', 'about']);
 
   // ==================== 5. 管理員介面與登入事件綁定 ====================
   const applyAdminUiState = () => {
@@ -975,7 +1035,7 @@ const bootApp = () => {
     draftData.slides.forEach((s, idx) => {
       const card = document.createElement('div');
       card.className = 'admin-item-card';
-      const previewSrc = s.image.startsWith('./data/') ? `${s.image}?v=25&t=${dataBust}` : s.image;
+      const previewSrc = s.image.startsWith('./data/') ? `${s.image}?v=26&t=${dataBust}` : s.image;
 
       card.innerHTML = `
         <div class="admin-item-head">
@@ -1221,7 +1281,7 @@ const bootApp = () => {
         triggerBtn.disabled = true;
         triggerBtn.textContent = '⏳ 抓取中...';
       }
-      if (statusEl) statusEl.textContent = '⏳ 正在重新抓取並對齊原網站圖文...';
+      if (statusEl) statusEl.textContent = '⏳ 正在依序從原網站抓取資料（約 3～5 秒）...';
 
       const pulled = await pullOriginalSiteContent(cats);
       if (cats.includes('anime')) draftData.news.anime = pulled.anime;
@@ -1239,11 +1299,11 @@ const bootApp = () => {
         (pulled.king?.length || 0);
 
       if (pulled.fetchedCount === 0 && totalCount === 0) {
-        const warnMsg = '⚠️ 未能從原網站抓到資料（可能受網路或代理限制），請確認連線後再試，或直接按「＋ 新增文章」建立。';
+        const warnMsg = '⚠️ 代理伺服器暫時忙碌，請等 5 秒後再按一次抓取，或直接按「＋ 新增文章」建立。';
         if (statusEl) statusEl.textContent = warnMsg;
         if ($('firebaseStatusInfo')) $('firebaseStatusInfo').textContent = warnMsg;
       } else {
-        const okMsg = `✅ 已抓回共 ${totalCount} 筆資料（動漫 ${pulled.anime.length} 則、J-POP ${pulled.jpop.length} 則、關於日麥 ${pulled.about.length} 則、人氣王 ${pulled.king.length} 筆），確認無誤請按「儲存並發布全站」。`;
+        const okMsg = `✅ 已抓回共 ${totalCount} 筆資料（動漫 ${pulled.anime.length} 則、J-POP ${pulled.jpop.length} 則、關於日麥 ${pulled.about.length} 則、人氣王 ${pulled.king.length} 筆），確認後請按「儲存並發布全站」。`;
         if (statusEl) statusEl.textContent = okMsg;
         if ($('firebaseStatusInfo')) $('firebaseStatusInfo').textContent = okMsg;
       }
@@ -1406,7 +1466,7 @@ const bootApp = () => {
         statusEl.textContent = '⏳ 正在發布至 Firebase...';
         await fbCtx.fns.setDoc(fbCtx.fns.doc(fbCtx.db, 'siteContent', 'main'), draftData);
         dataBust = Date.now();
-        applySiteContent(draftData);
+        applySiteContent(draftData, true);
         statusEl.textContent = '🎉 已成功發布！所有訪客已即時同步';
       } catch (err) {
         statusEl.textContent = `❌ 發布失敗：${err.message}`;
@@ -1463,7 +1523,7 @@ const bootApp = () => {
       dbMod.onSnapshot(
         dbMod.doc(db, 'siteContent', 'main'),
         (snap) => {
-          if (snap.exists()) applySiteContent(snap.data());
+          if (snap.exists()) applySiteContent(snap.data(), false);
         }
       );
     } catch (err) {
@@ -1471,7 +1531,7 @@ const bootApp = () => {
     }
   })();
 
-  navigator.serviceWorker?.register('./sw.js?v=25').catch(() => {});
+  navigator.serviceWorker?.register('./sw.js?v=26').catch(() => {});
 };
 
 if (document.readyState === 'loading') {
