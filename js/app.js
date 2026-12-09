@@ -58,7 +58,7 @@ const bootApp = () => {
 
   const cfg = window.JPMINE_CONFIG ? { ...fallbackCfg, ...window.JPMINE_CONFIG } : fallbackCfg;
   const $ = (id) => document.getElementById(id);
-  const CACHE_DATA_KEY = 'jpmine_firebase_cache_v28';
+  const CACHE_DATA_KEY = 'jpmine_firebase_cache_v31';
 
   const newsCache = new Map();
   let kingItems = [];
@@ -133,6 +133,24 @@ const bootApp = () => {
     return true;
   };
 
+  // 修復社群快捷按鈕圖示破圖（若 ./IG.png 無法載入則自動替換為向量圖示）
+  const fixSocialIconFallback = () => {
+    const igImg = $('btnInstagram')?.querySelector('img');
+    if (igImg) {
+      igImg.onerror = () => {
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('fill', 'none');
+        svg.setAttribute('stroke', '#e1306c');
+        svg.setAttribute('stroke-width', '2.2');
+        svg.innerHTML = '<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="#e1306c" stroke="none"/>';
+        igImg.replaceWith(svg);
+      };
+      if (igImg.complete && igImg.naturalWidth === 0) igImg.onerror();
+    }
+  };
+  fixSocialIconFallback();
+
   const bindLinks = (links = {}) => {
     if ($('btnFormLink')) $('btnFormLink').href = links.form || cfg.links.supplementForm;
     if ($('btnSiteLink')) $('btnSiteLink').href = links.officialSite || cfg.links.officialSite;
@@ -147,7 +165,7 @@ const bootApp = () => {
 
   const makeImg = (raw, alt, eager = false) => {
     let src = normImg(raw) || cfg.fallbackLogo;
-    if (src.startsWith('./data/')) src = `${src}?v=28&t=${dataBust}`;
+    if (src.startsWith('./data/')) src = `${src}?v=31&t=${dataBust}`;
     const img = Object.assign(document.createElement('img'), {
       src,
       alt: alt || '日麥共同娛樂',
@@ -742,31 +760,20 @@ const bootApp = () => {
     }, { passive: true });
   }
 
-  // ==================== 3. Google 日曆懶載入 ====================
+  // ==================== 3. Google 日曆立即掛載與逾時自動解除遮罩 ====================
   const mountCalendar = (box) => {
     if (box.dataset.loaded) return;
     box.dataset.loaded = '1';
+    const clearMask = () => box.querySelector('.skeleton-loader')?.remove();
     const iframe = Object.assign(document.createElement('iframe'), {
       src: cfg.calendars[box.dataset.calendarKey],
-      title: box.dataset.title,
-      loading: 'lazy'
+      title: box.dataset.title
     });
-    iframe.onload = () => box.querySelector('.skeleton-loader')?.remove();
+    iframe.onload = clearMask;
+    setTimeout(clearMask, 3500);
     box.appendChild(iframe);
   };
-
-  if ('IntersectionObserver' in window) {
-    const calObs = new IntersectionObserver((entries, obs) => {
-      entries.forEach((en) => {
-        if (!en.isIntersecting) return;
-        mountCalendar(en.target);
-        obs.unobserve(en.target);
-      });
-    }, { rootMargin: '250px' });
-    document.querySelectorAll('.lazy-frame').forEach((el) => calObs.observe(el));
-  } else {
-    document.querySelectorAll('.lazy-frame').forEach(mountCalendar);
-  }
+  document.querySelectorAll('.lazy-frame').forEach(mountCalendar);
 
   // ==================== 4. 新聞與人氣王渲染 ====================
   const newsTabs = document.querySelectorAll('.sub-tab');
@@ -1105,7 +1112,7 @@ const bootApp = () => {
     draftData.slides.forEach((s, idx) => {
       const card = document.createElement('div');
       card.className = 'admin-item-card';
-      const previewSrc = s.image.startsWith('./data/') ? `${s.image}?v=28&t=${dataBust}` : s.image;
+      const previewSrc = s.image.startsWith('./data/') ? `${s.image}?v=31&t=${dataBust}` : s.image;
 
       card.innerHTML = `
         <div class="admin-item-head">
@@ -1620,7 +1627,7 @@ const bootApp = () => {
     }
   })();
 
-  navigator.serviceWorker?.register('./sw.js?v=28').catch(() => {});
+  navigator.serviceWorker?.register('./sw.js?v=31').catch(() => {});
 };
 
 if (document.readyState === 'loading') {
