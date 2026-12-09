@@ -3,6 +3,7 @@ const bootApp = () => {
     baseUrl: 'https://sites.google.com/view/jpandmine/',
     fallbackLogo: './日麥商標.jpg',
     adminEmail: '',
+    appsScriptUrl: '',
     firebaseConfig: {},
     links: {
       officialSite: 'https://sites.google.com/view/jpandmine/',
@@ -58,7 +59,8 @@ const bootApp = () => {
 
   const cfg = window.JPMINE_CONFIG ? { ...fallbackCfg, ...window.JPMINE_CONFIG } : fallbackCfg;
   const $ = (id) => document.getElementById(id);
-  const CACHE_DATA_KEY = 'jpmine_firebase_cache_v26';
+  const CACHE_DATA_KEY = 'jpmine_firebase_cache_v27';
+  const SCRIPT_URL_KEY = 'jpmine_apps_script_url_v27';
 
   const newsCache = new Map();
   let kingItems = [];
@@ -89,19 +91,25 @@ const bootApp = () => {
     return url;
   };
 
-  // 保留 Google Sites (sitesv) 原始簽章寬度，不強行改寫 =w1200；若舊快取已被改壞則自動還原為 =w1280
-  const normImg = (raw = '') => {
+  const normImg = (raw = '', w = 1200) => {
     if (!raw) return '';
     const trimmed = String(raw).trim();
     if (!trimmed) return '';
     if (trimmed.startsWith('data:image/')) return trimmed;
     let url = cleanUrl(trimmed).replace(/[,;)]+$/, '');
     if (url.startsWith('//')) url = `https:${url}`;
-    if (!url.startsWith('http') && !url.startsWith('./')) return '';
-    if (url.includes('googleusercontent.com/sitesv/') && /=w1200$/.test(url)) {
-      url = url.replace(/=w1200$/, '=w1280');
+
+    // 自動轉換 Google 雲端硬碟分享連結為可直接顯示的圖片網址
+    const driveMatch =
+      url.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/) ||
+      url.match(/drive\.google\.com\/open\?id=([a-zA-Z0-9_-]+)/) ||
+      url.match(/drive\.google\.com\/uc\?(?:export=view&)?id=([a-zA-Z0-9_-]+)/);
+    if (driveMatch) {
+      return `https://lh3.googleusercontent.com/d/${driveMatch[1]}=w${w}`;
     }
-    return url;
+
+    if (!url.startsWith('http') && !url.startsWith('./')) return '';
+    return url.includes('googleusercontent.com') ? url.replace(/=w\d+[^&"'\s]*/, `=w${w}`) : url;
   };
 
   const isValidContentImage = (raw = '') => {
@@ -110,6 +118,9 @@ const bootApp = () => {
     if (url.includes('日麥商標')) return false;
     return true;
   };
+
+  const getSavedScriptUrl = () =>
+    (siteJson?.links?.appsScriptUrl || localStorage.getItem(SCRIPT_URL_KEY) || cfg.appsScriptUrl || '').trim();
 
   const bindLinks = (links = {}) => {
     if ($('btnFormLink')) $('btnFormLink').href = links.form || cfg.links.supplementForm;
@@ -120,12 +131,15 @@ const bootApp = () => {
     if (links.jpop) cfg.pages.news.jpop.url = links.jpop;
     if (links.about) cfg.pages.news.about.url = links.about;
     if (links.king) cfg.pages.king.url = links.king;
+    if (links.appsScriptUrl) {
+      try { localStorage.setItem(SCRIPT_URL_KEY, links.appsScriptUrl.trim()); } catch (_) {}
+    }
   };
   bindLinks();
 
   const makeImg = (raw, alt, eager = false) => {
     let src = normImg(raw) || cfg.fallbackLogo;
-    if (src.startsWith('./data/')) src = `${src}?v=26&t=${dataBust}`;
+    if (src.startsWith('./data/')) src = `${src}?v=27&t=${dataBust}`;
     const img = Object.assign(document.createElement('img'), {
       src,
       alt: alt || '日麥共同娛樂',
@@ -138,7 +152,7 @@ const bootApp = () => {
     img.onerror = () => {
       if (!triedProxy && src.startsWith('http')) {
         triedProxy = true;
-        img.src = `https://wsrv.nl/?url=${encodeURIComponent(src)}&output=jpg`;
+        img.src = `https://wsrv.nl/?url=${encodeURIComponent(src)}&w=1200&output=jpg`;
         return;
       }
       img.onerror = null;
@@ -152,7 +166,7 @@ const bootApp = () => {
     return img;
   };
 
-  // ==================== 原網站（Google Sites）多通道抓取與精準解析引擎 ====================
+  // ==================== 原網站（Google Sites）多通道抓取與解析引擎 ====================
   const NAV_NOISE = new Set([
     '日麥共同娛樂',
     '首頁',
@@ -195,7 +209,24 @@ const bootApp = () => {
     return '';
   };
 
-  // 通道 1：Jina Reader（依序請求避免觸發 429 頻率限制）
+  // 通道 0：專屬 Google Apps Script 私人代理（可完整抓回原網頁圖文，不受限流影響）
+  const fetchViaAppsScript = async (targetUrl, overrideScriptUrl = '') => {
+    const scriptUrl = (overrideScriptUrl || getSavedScriptUrl()).trim();
+    if (!scriptUrl || !scriptUrl.startsWith('http')) return '';
+    try {
+      const sep = scriptUrl.includes('?') ? '&' : '?';
+      const res = await fetch(`${scriptUrl}${sep}url=${encodeURIComponent(targetUrl)}`, {
+        cache: 'no-store',
+        signal: AbortSignal.timeout(20000)
+      });
+      if (!res.ok) return '';
+      const html = await res.text();
+      if (html && html.length > 500 && html.includes('<')) return html;
+    } catch (_) {}
+    return '';
+  };
+
+  // 通道 1：Jina Reader
   const fetchViaJinaReader = async (targetUrl) => {
     try {
       const res = await fetch(`https://r.jina.ai/${targetUrl}`, {
@@ -218,10 +249,11 @@ const bootApp = () => {
     const idx = mdText.indexOf(marker);
     const body = idx >= 0 ? mdText.slice(idx + marker.length) : mdText;
 
-    // 預處理：把同行黏在一起的「![](圖片)文字/標題」拆成獨立行（保留 [![img](src)](link) 連結外框）
     const expandedLines = [];
     for (const raw of body.split(/\r?\n/)) {
-      const splitLine = raw.replace(/(!\[[^\]]*\]\([^)]+\))(?![\]\)])\s*(.+)/g, '$1\n$2');
+      const splitLine = raw
+        .replace(/(!\[[^\]]*\]\([^)]+\))\s*(#{1,4}\s+.+)/g, '$1\n$2')
+        .replace(/(!\[[^\]]*\]\([^)]+\))\s*(\*\*[^*]+\*\*)/g, '$1\n$2');
       expandedLines.push(...splitLine.split(/\r?\n/));
     }
 
@@ -293,10 +325,7 @@ const bootApp = () => {
       let line = expandedLines[i].trim();
       if (!line) continue;
       if (/^[=-]{3,}$/.test(line)) continue;
-
-      if (/社群媒體帳號連結|歡迎追蹤|instagram\.com\/jpandmine|threads\.com\/@jpandmine/i.test(line)) {
-        continue;
-      }
+      if (/社群媒體帳號連結|歡迎追蹤|instagram\.com\/jpandmine|threads\.com\/@jpandmine/i.test(line)) continue;
 
       const nextLine = (expandedLines[i + 1] || '').trim();
       const isSetextHeading = nextLine.length >= 3 && /^[=-]{3,}$/.test(nextLine);
@@ -338,10 +367,9 @@ const bootApp = () => {
         continue;
       }
 
-      // 擷取圖片 ![alt](url)
       const imgMatch = line.match(/!\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/);
       if (imgMatch) {
-        const imgUrl = normImg(imgMatch[1]);
+        const imgUrl = normImg(imgMatch[1], 1200);
         if (isValidContentImage(imgUrl) && !imgUrl.includes('gstatic.com') && !imgUrl.includes('favicon')) {
           if (draft) {
             if (draft.image || draft.texts.length > 0) {
@@ -431,7 +459,7 @@ const bootApp = () => {
     return results;
   };
 
-  // 通道 2：多組 HTML 代理備援
+  // 通道 2：公共 HTML 代理備援
   const fetchHtmlViaProxy = async (targetUrl) => {
     const proxies = [
       async (u) => {
@@ -440,10 +468,6 @@ const bootApp = () => {
       },
       async (u) => {
         const r = await fetch(`https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`, { signal: AbortSignal.timeout(12000) });
-        return r.ok ? await r.text() : '';
-      },
-      async (u) => {
-        const r = await fetch(`https://thingproxy.freeboard.io/fetch/${u}`, { signal: AbortSignal.timeout(12000) });
         return r.ok ? await r.text() : '';
       }
     ];
@@ -454,24 +478,6 @@ const bootApp = () => {
       } catch (_) {}
     }
     return '';
-  };
-
-  const extractSectionImages = (sec) => {
-    const urls = [];
-    sec.querySelectorAll('img').forEach((im) => {
-      const srcsetFirst = (im.getAttribute('srcset') || '').split(',')[0]?.trim().split(/\s+/)[0] || '';
-      const raw = im.getAttribute('src') || im.getAttribute('data-src') || im.getAttribute('data-lazy-src') || srcsetFirst;
-      const u = normImg(raw);
-      if (isValidContentImage(u) && !u.includes('gstatic.com') && !u.includes('favicon')) urls.push(u);
-    });
-    sec.querySelectorAll('[style*="background-image"]').forEach((el) => {
-      const m = (el.getAttribute('style') || '').match(/background-image\s*:\s*url\(['"]?([^'")]+)['"]?\)/i);
-      if (m) {
-        const u = normImg(m[1]);
-        if (isValidContentImage(u) && !u.includes('gstatic.com') && !u.includes('favicon')) urls.push(u);
-      }
-    });
-    return [...new Set(urls)];
   };
 
   const parseGoogleSitesHtml = (html, mode, fallbackUrl) => {
@@ -493,7 +499,16 @@ const bootApp = () => {
       const secText = (sec.textContent || '').replace(/\s+/g, ' ').trim();
       if (/社群媒體帳號連結|歡迎追蹤/.test(secText)) continue;
 
-      const imgs = extractSectionImages(sec);
+      const imgs = [...sec.querySelectorAll('img')]
+        .map((im) => {
+          const rawSrc =
+            im.getAttribute('src') ||
+            im.getAttribute('data-src') ||
+            (im.getAttribute('srcset') || '').split(',')[0]?.trim().split(/\s+/)[0] ||
+            '';
+          return normImg(rawSrc, 1200);
+        })
+        .filter((u) => isValidContentImage(u) && !u.includes('gstatic.com') && !u.includes('favicon'));
 
       if (!secText && !imgs.length) continue;
 
@@ -576,13 +591,14 @@ const bootApp = () => {
     return null;
   };
 
-  const pullOriginalSiteContent = async (categories = ['anime', 'jpop', 'about', 'king']) => {
+  const pullOriginalSiteContent = async (categories = ['anime', 'jpop', 'about', 'king'], overrideScriptUrl = '') => {
     const out = {
       anime: newsCache.get('anime') || [],
       jpop: newsCache.get('jpop') || [],
       about: newsCache.get('about') || [],
       king: kingItems || [],
-      fetchedCount: 0
+      fetchedCount: 0,
+      usedAppsScript: false
     };
     lastPullError = '';
 
@@ -594,16 +610,30 @@ const bootApp = () => {
       const url = isKing ? cfg.pages.king.url : cfg.pages.news[cat]?.url;
       if (!url) continue;
 
-      if (idx > 0) await sleep(350);
+      if (idx > 0) await sleep(250);
 
-      const md = await fetchViaJinaReader(url);
-      let parsed = parseJinaMarkdown(md, cat, url);
+      let parsed = [];
 
+      // 優先透過 Google Apps Script 私人代理抓取完整圖文 HTML
+      const scriptHtml = await fetchViaAppsScript(url, overrideScriptUrl);
+      if (scriptHtml) {
+        parsed = parseGoogleSitesHtml(scriptHtml, cat, url);
+        if (parsed.length) out.usedAppsScript = true;
+      }
+
+      // 備援 1：Jina Reader
+      if (!parsed.length) {
+        const md = await fetchViaJinaReader(url);
+        parsed = parseJinaMarkdown(md, cat, url);
+      }
+
+      // 備援 2：公共 HTML 代理
       if (!parsed.length) {
         const html = await fetchHtmlViaProxy(url);
         parsed = parseGoogleSitesHtml(html, cat, url);
       }
 
+      // 備援 3：倉庫內建 data/site-data.json
       if (!parsed.length && repoBackup) {
         const backupList = isKing ? repoBackup.king : repoBackup.news?.[cat];
         if (Array.isArray(backupList) && backupList.length) {
@@ -618,7 +648,7 @@ const bootApp = () => {
     }
 
     if (out.fetchedCount === 0) {
-      lastPullError = '代理伺服器暫時無回應，請點擊右上角「↻」重試或直接前往原網頁。';
+      lastPullError = '代理伺服器暫時忙碌，請貼入 Google Apps Script 網址或點擊「↻」重試。';
     }
     return out;
   };
@@ -883,7 +913,6 @@ const bootApp = () => {
     pane.appendChild(grid);
   };
 
-  // 防止 Firebase 空陣列把已從原網站抓到的內容覆蓋成空白，並自動修正受損圖片網址
   const applySiteContent = (data, allowEmptyOverwrite = false) => {
     if (!data) return;
     siteJson = data;
@@ -893,20 +922,14 @@ const bootApp = () => {
     renderCarousel(data.slides?.length ? data.slides : cfg.defaultSlides);
 
     ['anime', 'jpop', 'about'].forEach((k) => {
-      const incoming = (Array.isArray(data.news?.[k]) ? data.news[k] : []).map((it) => ({
-        ...it,
-        image: it.image ? normImg(it.image) : ''
-      }));
+      const incoming = Array.isArray(data.news?.[k]) ? data.news[k] : [];
       if (incoming.length > 0 || allowEmptyOverwrite || !(newsCache.get(k)?.length)) {
         newsCache.set(k, incoming);
       }
     });
     renderNews(activeNews);
 
-    const incomingKing = (Array.isArray(data.king) ? data.king : []).map((it) => ({
-      ...it,
-      image: it.image ? normImg(it.image) : ''
-    }));
+    const incomingKing = Array.isArray(data.king) ? data.king : [];
     if (incomingKing.length > 0 || allowEmptyOverwrite || !kingItems.length) {
       kingItems = incomingKing;
     }
@@ -930,11 +953,12 @@ const bootApp = () => {
       const pulled = await pullOriginalSiteContent(priorityOrder);
       const merged = {
         updatedAt: new Date().toISOString(),
-        links: siteJson?.links || {
+        links: {
           form: cfg.links.supplementForm,
           officialSite: cfg.links.officialSite,
           instagram: cfg.links.instagram,
-          threads: cfg.links.threads
+          threads: cfg.links.threads,
+          ...(siteJson?.links || {})
         },
         slides: siteJson?.slides?.length ? siteJson.slides : cfg.defaultSlides,
         news: {
@@ -990,17 +1014,14 @@ const bootApp = () => {
   if (tpSel) tpSel.onchange = renderKing;
   if ($('kingRefreshBtn')) $('kingRefreshBtn').onclick = () => loadKing(true);
 
-  let hadCorruptedCache = false;
   try {
-    const rawCache = localStorage.getItem(CACHE_DATA_KEY) || '';
-    hadCorruptedCache = /googleusercontent\.com\/sitesv\/[^"']*?=w1200/.test(rawCache);
-    const cached = JSON.parse(rawCache || 'null');
+    const cached = JSON.parse(localStorage.getItem(CACHE_DATA_KEY) || 'null');
     if (cached) applySiteContent(cached, false);
     else renderCarousel(cfg.defaultSlides);
   } catch (_) {
     renderCarousel(cfg.defaultSlides);
   }
-  autoSyncFromOriginalSite(hadCorruptedCache, ['anime', 'king', 'jpop', 'about']);
+  autoSyncFromOriginalSite(false, ['anime', 'king', 'jpop', 'about']);
 
   // ==================== 5. 管理員介面與登入事件綁定 ====================
   const applyAdminUiState = () => {
@@ -1046,6 +1067,58 @@ const bootApp = () => {
       reader.readAsDataURL(file);
     });
 
+  // 即時更新管理員卡片內的預覽圖與錯誤提示
+  const bindAdminLiveImagePreview = (card, imgInput, getTargetItem) => {
+    const imgRow = card.querySelector('.admin-img-row');
+    if (!imgRow || !imgInput) return;
+
+    let warnEl = card.querySelector('.admin-img-warn');
+    if (!warnEl) {
+      warnEl = document.createElement('p');
+      warnEl.className = 'admin-img-warn';
+      warnEl.style.cssText = 'margin:4px 0 0;font-size:12px;color:#c62828;display:none;';
+      imgRow.insertAdjacentElement('afterend', warnEl);
+    }
+
+    const updatePreview = (rawVal) => {
+      const item = getTargetItem();
+      item.image = rawVal;
+      const resolved = normImg(rawVal);
+      let previewImg = imgRow.querySelector('.admin-preview-img');
+
+      if (!isValidContentImage(resolved)) {
+        if (previewImg) previewImg.remove();
+        warnEl.style.display = 'none';
+        return;
+      }
+
+      if (!previewImg) {
+        previewImg = document.createElement('img');
+        previewImg.className = 'admin-preview-img';
+        previewImg.alt = '預覽';
+        previewImg.referrerPolicy = 'no-referrer';
+        imgRow.prepend(previewImg);
+      }
+
+      warnEl.style.display = 'none';
+      let triedWsrv = false;
+      previewImg.onerror = () => {
+        if (!triedWsrv && resolved.startsWith('http')) {
+          triedWsrv = true;
+          previewImg.src = `https://wsrv.nl/?url=${encodeURIComponent(resolved)}&w=600&output=jpg`;
+          return;
+        }
+        previewImg.remove();
+        warnEl.textContent = '⚠️ 此網址無法載入圖片（可能為網頁連結而非圖片檔，請改貼圖片網址、Google 雲端硬碟連結或點「📷 選擇圖片」）。';
+        warnEl.style.display = 'block';
+      };
+      previewImg.src = resolved;
+    };
+
+    imgInput.addEventListener('input', (e) => updatePreview(e.target.value));
+    if (isValidContentImage(imgInput.value)) updatePreview(imgInput.value);
+  };
+
   const renderAdminSlidesForm = () => {
     const wrap = $('admin-pane-slides');
     if (!wrap) return;
@@ -1053,7 +1126,7 @@ const bootApp = () => {
     draftData.slides.forEach((s, idx) => {
       const card = document.createElement('div');
       card.className = 'admin-item-card';
-      const previewSrc = s.image.startsWith('./data/') ? `${s.image}?v=26&t=${dataBust}` : s.image;
+      const previewSrc = s.image.startsWith('./data/') ? `${s.image}?v=27&t=${dataBust}` : s.image;
 
       card.innerHTML = `
         <div class="admin-item-head">
@@ -1119,7 +1192,7 @@ const bootApp = () => {
           <button class="admin-del-btn pill-btn" type="button" data-news-del="${idx}">刪除</button>
         </div>
         <div class="admin-img-row">
-          ${hasImg ? `<img class="admin-preview-img" src="${escAttr(normImg(it.image))}" alt="預覽" onerror="this.style.display='none'" />` : ''}
+          ${hasImg ? `<img class="admin-preview-img" src="${escAttr(normImg(it.image))}" alt="預覽" referrerPolicy="no-referrer" />` : ''}
           <label class="admin-upload-btn pill-btn">
             📷 選擇圖片
             <input type="file" accept="image/*" hidden data-news-file="${idx}" />
@@ -1138,8 +1211,8 @@ const bootApp = () => {
           <textarea class="admin-textarea" data-news-field="text" data-idx="${idx}">${escHtml(it.text || '')}</textarea>
         </label>
         <div class="admin-grid-2">
-          <label class="admin-label">圖片網址（留空則不顯示圖片）
-            <input class="admin-input" type="text" placeholder="留空即不顯示圖片" value="${escAttr(hasImg ? normImg(it.image) : '')}" data-news-field="image" data-idx="${idx}" />
+          <label class="admin-label">圖片網址（支援 Google 雲端硬碟連結，留空則無圖）
+            <input class="admin-input" type="text" placeholder="貼上圖片網址或雲端硬碟分享連結" value="${escAttr(hasImg ? it.image : '')}" data-news-field="image" data-idx="${idx}" />
           </label>
           <label class="admin-label">原文章連結
             <input class="admin-input" type="url" value="${escAttr(it.link || '')}" data-news-field="link" data-idx="${idx}" />
@@ -1147,9 +1220,12 @@ const bootApp = () => {
         </div>
       `;
       wrap.appendChild(card);
+      const imgInp = card.querySelector('[data-news-field="image"]');
+      bindAdminLiveImagePreview(card, imgInp, () => draftData.news[cat][idx]);
     });
 
     wrap.querySelectorAll('[data-news-field]').forEach((inp) => {
+      if (inp.dataset.newsField === 'image') return;
       inp.oninput = (e) => { draftData.news[cat][Number(e.target.dataset.idx)][e.target.dataset.newsField] = e.target.value; };
     });
     wrap.querySelectorAll('[data-news-del]').forEach((btn) => {
@@ -1188,7 +1264,7 @@ const bootApp = () => {
           <button class="admin-del-btn pill-btn" type="button" data-king-del="${idx}">刪除</button>
         </div>
         <div class="admin-img-row">
-          ${hasImg ? `<img class="admin-preview-img" src="${escAttr(normImg(it.image))}" alt="預覽" onerror="this.style.display='none'" />` : ''}
+          ${hasImg ? `<img class="admin-preview-img" src="${escAttr(normImg(it.image))}" alt="預覽" referrerPolicy="no-referrer" />` : ''}
           <label class="admin-upload-btn pill-btn">
             📷 選擇圖片
             <input type="file" accept="image/*" hidden data-king-file="${idx}" />
@@ -1218,14 +1294,17 @@ const bootApp = () => {
         <label class="admin-label">得獎說明
           <textarea class="admin-textarea" data-king-field="text" data-idx="${idx}">${escHtml(it.text || '')}</textarea>
         </label>
-        <label class="admin-label">圖片網址（留空則不顯示圖片）
-          <input class="admin-input" type="text" placeholder="留空即不顯示圖片" value="${escAttr(hasImg ? normImg(it.image) : '')}" data-king-field="image" data-idx="${idx}" />
+        <label class="admin-label">圖片網址（支援 Google 雲端硬碟連結，留空則無圖）
+          <input class="admin-input" type="text" placeholder="貼上圖片網址或雲端硬碟分享連結" value="${escAttr(hasImg ? it.image : '')}" data-king-field="image" data-idx="${idx}" />
         </label>
       `;
       wrap.appendChild(card);
+      const imgInp = card.querySelector('[data-king-field="image"]');
+      bindAdminLiveImagePreview(card, imgInp, () => draftData.king[idx]);
     });
 
     wrap.querySelectorAll('[data-king-field]').forEach((inp) => {
+      if (inp.dataset.kingField === 'image') return;
       inp.oninput = inp.onchange = (e) => {
         const i = Number(e.target.dataset.idx);
         const f = e.target.dataset.kingField;
@@ -1249,8 +1328,26 @@ const bootApp = () => {
     });
   };
 
+  // 在「連結與工具」分頁動態加入 Google Apps Script 抓取網址欄位
+  const ensureAppsScriptField = () => {
+    const pullAllBtn = $('adminPullAllSitesBtn');
+    if (!pullAllBtn || $('adminAppsScriptUrl')) return;
+    const label = document.createElement('label');
+    label.className = 'admin-label';
+    label.style.marginBottom = '10px';
+    label.innerHTML = `專屬 Google Apps Script 抓取網址（貼上後可完整抓回原網站所有圖片與文字）
+      <input id="adminAppsScriptUrl" class="admin-input" type="url" placeholder="https://script.google.com/macros/s/.../exec" />`;
+    pullAllBtn.parentElement.insertBefore(label, pullAllBtn);
+    $('adminAppsScriptUrl').oninput = (e) => {
+      const val = e.target.value.trim();
+      if (draftData?.links) draftData.links.appsScriptUrl = val;
+      try { localStorage.setItem(SCRIPT_URL_KEY, val); } catch (_) {}
+    };
+  };
+
   const openAdminEditor = (defaultTab = 'slides') => {
     if (!isAdmin) return;
+    ensureAppsScriptField();
     const base = siteJson || {};
     draftData = JSON.parse(
       JSON.stringify({
@@ -1260,6 +1357,7 @@ const bootApp = () => {
           officialSite: base.links?.officialSite || cfg.links.officialSite,
           instagram: base.links?.instagram || cfg.links.instagram,
           threads: base.links?.threads || cfg.links.threads,
+          appsScriptUrl: base.links?.appsScriptUrl || getSavedScriptUrl(),
           anime: cfg.pages.news.anime.url,
           jpop: cfg.pages.news.jpop.url,
           about: cfg.pages.news.about.url,
@@ -1279,6 +1377,7 @@ const bootApp = () => {
     if ($('adminLinkSite')) $('adminLinkSite').value = draftData.links.officialSite;
     if ($('adminLinkIg')) $('adminLinkIg').value = draftData.links.instagram;
     if ($('adminLinkThreads')) $('adminLinkThreads').value = draftData.links.threads;
+    if ($('adminAppsScriptUrl')) $('adminAppsScriptUrl').value = draftData.links.appsScriptUrl || '';
 
     renderAdminSlidesForm();
     renderAdminNewsForm();
@@ -1294,14 +1393,24 @@ const bootApp = () => {
   const handleAdminPullOriginal = async (cats, triggerBtn) => {
     const statusEl = $('adminSaveStatus');
     const oldText = triggerBtn?.textContent || '';
+    const scriptUrl = ($('adminAppsScriptUrl')?.value || getSavedScriptUrl()).trim();
+    if (scriptUrl) {
+      try { localStorage.setItem(SCRIPT_URL_KEY, scriptUrl); } catch (_) {}
+      if (draftData?.links) draftData.links.appsScriptUrl = scriptUrl;
+    }
+
     try {
       if (triggerBtn) {
         triggerBtn.disabled = true;
         triggerBtn.textContent = '⏳ 抓取中...';
       }
-      if (statusEl) statusEl.textContent = '⏳ 正在依序從原網站抓取資料（約 3～5 秒）...';
+      if (statusEl) {
+        statusEl.textContent = scriptUrl
+          ? '⏳ 正在透過 Google Apps Script 抓取原網站完整圖文...'
+          : '⏳ 正在嘗試從原網站抓取資料...';
+      }
 
-      const pulled = await pullOriginalSiteContent(cats);
+      const pulled = await pullOriginalSiteContent(cats, scriptUrl);
       if (cats.includes('anime')) draftData.news.anime = pulled.anime;
       if (cats.includes('jpop')) draftData.news.jpop = pulled.jpop;
       if (cats.includes('about')) draftData.news.about = pulled.about;
@@ -1310,6 +1419,13 @@ const bootApp = () => {
       renderAdminNewsForm();
       renderAdminKingForm();
 
+      const withImgCount = [
+        ...(pulled.anime || []),
+        ...(pulled.jpop || []),
+        ...(pulled.about || []),
+        ...(pulled.king || [])
+      ].filter((x) => isValidContentImage(x.image)).length;
+
       const totalCount =
         (pulled.anime?.length || 0) +
         (pulled.jpop?.length || 0) +
@@ -1317,11 +1433,11 @@ const bootApp = () => {
         (pulled.king?.length || 0);
 
       if (pulled.fetchedCount === 0 && totalCount === 0) {
-        const warnMsg = '⚠️ 代理伺服器暫時忙碌，請等 5 秒後再按一次抓取，或直接按「＋ 新增文章」建立。';
+        const warnMsg = '⚠️ 代理伺服器暫時忙碌，請貼入 Google Apps Script 網址後再按抓取。';
         if (statusEl) statusEl.textContent = warnMsg;
         if ($('firebaseStatusInfo')) $('firebaseStatusInfo').textContent = warnMsg;
       } else {
-        const okMsg = `✅ 已抓回共 ${totalCount} 筆資料（動漫 ${pulled.anime.length} 則、J-POP ${pulled.jpop.length} 則、關於日麥 ${pulled.about.length} 則、人氣王 ${pulled.king.length} 筆），確認後請按「儲存並發布全站」。`;
+        const okMsg = `✅ 已抓回共 ${totalCount} 筆資料（含圖片 ${withImgCount} 筆；動漫 ${pulled.anime.length}、J-POP ${pulled.jpop.length}、關於日麥 ${pulled.about.length}、人氣王 ${pulled.king.length}），請按「儲存並發布全站」。`;
         if (statusEl) statusEl.textContent = okMsg;
         if ($('firebaseStatusInfo')) $('firebaseStatusInfo').textContent = okMsg;
       }
@@ -1459,6 +1575,9 @@ const bootApp = () => {
       draftData.links.officialSite = $('adminLinkSite').value.trim() || cfg.links.officialSite;
       draftData.links.instagram = $('adminLinkIg').value.trim() || cfg.links.instagram;
       draftData.links.threads = $('adminLinkThreads').value.trim() || cfg.links.threads;
+      if ($('adminAppsScriptUrl')) {
+        draftData.links.appsScriptUrl = $('adminAppsScriptUrl').value.trim();
+      }
       draftData.updatedAt = new Date().toISOString();
       draftData.slides.forEach((s, i) => { s.order = i + 1; });
 
@@ -1549,7 +1668,7 @@ const bootApp = () => {
     }
   })();
 
-  navigator.serviceWorker?.register('./sw.js?v=26').catch(() => {});
+  navigator.serviceWorker?.register('./sw.js?v=27').catch(() => {});
 };
 
 if (document.readyState === 'loading') {
