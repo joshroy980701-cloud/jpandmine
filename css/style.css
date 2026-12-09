@@ -1691,3 +1691,69 @@ nav, .bottom-nav, .floating-nav {
   border-radius: 16px !important;
   border: none !important;
 }
+/* ==========================================================================
+   日麥共同娛樂 v30 — 首頁 4 顆精簡膠囊單排排列（Google 日曆提早露臉）
+   ========================================================================== */
+
+/* 收緊首頁區塊垂直間距，讓日曆卡片更早進入首屏視野 */
+#view-home {
+  gap: 12px !important;
+  padding-top: 4px !important;
+}
+
+/* 4 顆快捷按鈕改為單排 4 欄等寬網格 */
+#view-home .quick-actions,
+#view-home .quick-links-grid,
+#view-home .social-links-row,
+#view-home .action-grid {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 6px !important;
+}
+
+/* 若按鈕外層有子群組容器，自動打平為同一排 */
+#view-home .quick-actions > div:has(a),
+#view-home .quick-links-grid > div:has(a) {
+  display: contents !important;
+}
+
+/* 精簡全圓角膠囊造型（高度 38px，防換行與溢出） */
+#btnFormLink,
+#btnSiteLink,
+#btnInstagram,
+#btnThreads,
+#view-home .quick-btn {
+  min-height: 38px !important;
+  height: 38px !important;
+  padding: 0 6px !important;
+  gap: 4px !important;
+  border-radius: 999px !important;
+  font-size: clamp(11px, 2.85vw, 12.5px) !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.01em !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  box-shadow:
+    0 4px 12px -4px rgba(145, 16, 76, 0.18),
+    inset 0 1px 0 #ffffff !important;
+}
+
+/* 縮小膠囊內圖示比例以維持視覺平衡 */
+#btnFormLink img,
+#btnSiteLink img,
+#btnInstagram img,
+#btnThreads img,
+#view-home .quick-btn img {
+  width: 15px !important;
+  height: 15px !important;
+  border-radius: 4px !important;
+}
+
+/* 同步微調日曆卡片內距，讓首屏露出更多日曆行程 */
+#view-home .calendar-card,
+#view-home .section-card:has(.lazy-frame),
+#view-home section:has(.lazy-frame),
+#view-home div:has(> .lazy-frame) {
+  padding: 14px 12px 12px !important;
+}
