@@ -89,7 +89,8 @@ const bootApp = () => {
     return url;
   };
 
-  const normImg = (raw = '', w = 1200) => {
+  // 保留 Google Sites (sitesv) 原始簽章寬度，不強行改寫 =w1200；若舊快取已被改壞則自動還原為 =w1280
+  const normImg = (raw = '') => {
     if (!raw) return '';
     const trimmed = String(raw).trim();
     if (!trimmed) return '';
@@ -97,7 +98,10 @@ const bootApp = () => {
     let url = cleanUrl(trimmed).replace(/[,;)]+$/, '');
     if (url.startsWith('//')) url = `https:${url}`;
     if (!url.startsWith('http') && !url.startsWith('./')) return '';
-    return url.includes('googleusercontent.com') ? url.replace(/=w\d+[^&"'\s]*/, `=w${w}`) : url;
+    if (url.includes('googleusercontent.com/sitesv/') && /=w1200$/.test(url)) {
+      url = url.replace(/=w1200$/, '=w1280');
+    }
+    return url;
   };
 
   const isValidContentImage = (raw = '') => {
@@ -134,7 +138,7 @@ const bootApp = () => {
     img.onerror = () => {
       if (!triedProxy && src.startsWith('http')) {
         triedProxy = true;
-        img.src = `https://wsrv.nl/?url=${encodeURIComponent(src)}&w=1200&output=jpg`;
+        img.src = `https://wsrv.nl/?url=${encodeURIComponent(src)}&output=jpg`;
         return;
       }
       img.onerror = null;
@@ -214,12 +218,10 @@ const bootApp = () => {
     const idx = mdText.indexOf(marker);
     const body = idx >= 0 ? mdText.slice(idx + marker.length) : mdText;
 
-    // 預處理：把同行黏在一起的「![](圖片)## 標題」或「![](圖片)文字」拆成獨立行
+    // 預處理：把同行黏在一起的「![](圖片)文字/標題」拆成獨立行（保留 [![img](src)](link) 連結外框）
     const expandedLines = [];
     for (const raw of body.split(/\r?\n/)) {
-      const splitLine = raw
-        .replace(/(!\[[^\]]*\]\([^)]+\))\s*(#{1,4}\s+.+)/g, '$1\n$2')
-        .replace(/(!\[[^\]]*\]\([^)]+\))\s*(\*\*[^*]+\*\*)/g, '$1\n$2');
+      const splitLine = raw.replace(/(!\[[^\]]*\]\([^)]+\))(?![\]\)])\s*(.+)/g, '$1\n$2');
       expandedLines.push(...splitLine.split(/\r?\n/));
     }
 
@@ -239,7 +241,6 @@ const bootApp = () => {
       draft = null;
 
       if (mode === 'king') {
-        // 人氣王若只有屆數標題但無得獎內容與圖片（例如尚未公布的分類），不建立空卡片
         if (!text && !image) return;
         const finalTitle = title || `${currentEdition} ${currentKingType} 得獎名單`;
         const key = `${currentEdition}|${currentKingType}|${finalTitle}|${text.slice(0, 40)}`;
@@ -293,7 +294,6 @@ const bootApp = () => {
       if (!line) continue;
       if (/^[=-]{3,}$/.test(line)) continue;
 
-      // 略過頁尾社群追蹤列（避免抓成假新聞或假得獎名單）
       if (/社群媒體帳號連結|歡迎追蹤|instagram\.com\/jpandmine|threads\.com\/@jpandmine/i.test(line)) {
         continue;
       }
@@ -306,7 +306,6 @@ const bootApp = () => {
         const headingText = (hashMatch ? hashMatch[1] : line).replace(/\*\*/g, '').trim();
         if (isNoiseLine(headingText)) continue;
 
-        // 支援「⬇️ 2025年7月 ⬇️」或「2025年7月」月份標記
         const cleanMonthText = headingText.replace(/[⬇️⬇↓\s]+/g, '');
         const monthMatch = cleanMonthText.match(/^(\d{4}年\d{1,2}月|\d{4}[\/.-]\d{1,2}|\d{1,2}月)$/);
         if (monthMatch) {
@@ -342,7 +341,7 @@ const bootApp = () => {
       // 擷取圖片 ![alt](url)
       const imgMatch = line.match(/!\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/);
       if (imgMatch) {
-        const imgUrl = normImg(imgMatch[1], 1200);
+        const imgUrl = normImg(imgMatch[1]);
         if (isValidContentImage(imgUrl) && !imgUrl.includes('gstatic.com') && !imgUrl.includes('favicon')) {
           if (draft) {
             if (draft.image || draft.texts.length > 0) {
@@ -369,11 +368,9 @@ const bootApp = () => {
         continue;
       }
 
-      // 略過頁首導覽列連結
       const bulletNavMatch = line.match(/^[-*+]\s+\[([^\]]+)\]\((https?:\/\/sites\.google\.com\/view\/jpandmine[^)]*)\)$/);
       if (bulletNavMatch) continue;
 
-      // 擷取文章來源連結
       const linkMatch = line.match(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/);
       if (linkMatch) {
         const label = linkMatch[1].trim();
@@ -386,7 +383,6 @@ const bootApp = () => {
         if (!line || /^(文章網址|文章來源|新聞網址|連結網址|查看|點此|前往|連結|來源|原網頁)\d*源?$/.test(line)) continue;
       }
 
-      // 純文字月份標記（例如：⬇️ 2025年7月 ⬇️）
       const plainMonthCandidate = line.replace(/\*\*/g, '').replace(/[⬇️⬇↓\s]+/g, '');
       const plainMonthMatch = plainMonthCandidate.match(/^(\d{4}年\d{1,2}月|\d{4}[\/.-]\d{1,2}|\d{1,2}月)$/);
       if (plainMonthMatch) {
@@ -395,7 +391,6 @@ const bootApp = () => {
         continue;
       }
 
-      // 人氣王屆數標記（例如：第一屆：、第二屆：）
       const cleanEditionLine = line.replace(/\*\*/g, '').trim();
       if (mode === 'king' && /^第[一二三四五]屆[：:]?$/.test(cleanEditionLine)) {
         flushDraft();
@@ -417,7 +412,6 @@ const bootApp = () => {
       }
 
       const d = ensureDraft();
-      // 避免 Google Sites 標題後緊跟重複內文段落
       if (d.title && (plain === d.title || d.title.startsWith(plain) || plain.startsWith(d.title))) {
         if (plain.length > d.title.length && plain.length <= 65) d.title = plain;
         continue;
@@ -462,6 +456,24 @@ const bootApp = () => {
     return '';
   };
 
+  const extractSectionImages = (sec) => {
+    const urls = [];
+    sec.querySelectorAll('img').forEach((im) => {
+      const srcsetFirst = (im.getAttribute('srcset') || '').split(',')[0]?.trim().split(/\s+/)[0] || '';
+      const raw = im.getAttribute('src') || im.getAttribute('data-src') || im.getAttribute('data-lazy-src') || srcsetFirst;
+      const u = normImg(raw);
+      if (isValidContentImage(u) && !u.includes('gstatic.com') && !u.includes('favicon')) urls.push(u);
+    });
+    sec.querySelectorAll('[style*="background-image"]').forEach((el) => {
+      const m = (el.getAttribute('style') || '').match(/background-image\s*:\s*url\(['"]?([^'")]+)['"]?\)/i);
+      if (m) {
+        const u = normImg(m[1]);
+        if (isValidContentImage(u) && !u.includes('gstatic.com') && !u.includes('favicon')) urls.push(u);
+      }
+    });
+    return [...new Set(urls)];
+  };
+
   const parseGoogleSitesHtml = (html, mode, fallbackUrl) => {
     if (!html) return [];
     const doc = new DOMParser().parseFromString(html, 'text/html');
@@ -481,9 +493,7 @@ const bootApp = () => {
       const secText = (sec.textContent || '').replace(/\s+/g, ' ').trim();
       if (/社群媒體帳號連結|歡迎追蹤/.test(secText)) continue;
 
-      const imgs = [...sec.querySelectorAll('img')]
-        .map((im) => normImg(im.getAttribute('src') || im.getAttribute('data-src') || '', 1200))
-        .filter((u) => isValidContentImage(u) && !u.includes('gstatic.com') && !u.includes('favicon'));
+      const imgs = extractSectionImages(sec);
 
       if (!secText && !imgs.length) continue;
 
@@ -566,7 +576,6 @@ const bootApp = () => {
     return null;
   };
 
-  // 依序排隊抓取各分類，優先處理使用者正在瀏覽的分頁，避免並發觸發 429
   const pullOriginalSiteContent = async (categories = ['anime', 'jpop', 'about', 'king']) => {
     const out = {
       anime: newsCache.get('anime') || [],
@@ -874,7 +883,7 @@ const bootApp = () => {
     pane.appendChild(grid);
   };
 
-  // 防止 Firebase 空陣列把已從原網站抓到的內容覆蓋成空白
+  // 防止 Firebase 空陣列把已從原網站抓到的內容覆蓋成空白，並自動修正受損圖片網址
   const applySiteContent = (data, allowEmptyOverwrite = false) => {
     if (!data) return;
     siteJson = data;
@@ -884,14 +893,20 @@ const bootApp = () => {
     renderCarousel(data.slides?.length ? data.slides : cfg.defaultSlides);
 
     ['anime', 'jpop', 'about'].forEach((k) => {
-      const incoming = Array.isArray(data.news?.[k]) ? data.news[k] : [];
+      const incoming = (Array.isArray(data.news?.[k]) ? data.news[k] : []).map((it) => ({
+        ...it,
+        image: it.image ? normImg(it.image) : ''
+      }));
       if (incoming.length > 0 || allowEmptyOverwrite || !(newsCache.get(k)?.length)) {
         newsCache.set(k, incoming);
       }
     });
     renderNews(activeNews);
 
-    const incomingKing = Array.isArray(data.king) ? data.king : [];
+    const incomingKing = (Array.isArray(data.king) ? data.king : []).map((it) => ({
+      ...it,
+      image: it.image ? normImg(it.image) : ''
+    }));
     if (incomingKing.length > 0 || allowEmptyOverwrite || !kingItems.length) {
       kingItems = incomingKing;
     }
@@ -975,14 +990,17 @@ const bootApp = () => {
   if (tpSel) tpSel.onchange = renderKing;
   if ($('kingRefreshBtn')) $('kingRefreshBtn').onclick = () => loadKing(true);
 
+  let hadCorruptedCache = false;
   try {
-    const cached = JSON.parse(localStorage.getItem(CACHE_DATA_KEY) || 'null');
+    const rawCache = localStorage.getItem(CACHE_DATA_KEY) || '';
+    hadCorruptedCache = /googleusercontent\.com\/sitesv\/[^"']*?=w1200/.test(rawCache);
+    const cached = JSON.parse(rawCache || 'null');
     if (cached) applySiteContent(cached, false);
     else renderCarousel(cfg.defaultSlides);
   } catch (_) {
     renderCarousel(cfg.defaultSlides);
   }
-  autoSyncFromOriginalSite(false, ['anime', 'king', 'jpop', 'about']);
+  autoSyncFromOriginalSite(hadCorruptedCache, ['anime', 'king', 'jpop', 'about']);
 
   // ==================== 5. 管理員介面與登入事件綁定 ====================
   const applyAdminUiState = () => {
@@ -1121,7 +1139,7 @@ const bootApp = () => {
         </label>
         <div class="admin-grid-2">
           <label class="admin-label">圖片網址（留空則不顯示圖片）
-            <input class="admin-input" type="text" placeholder="留空即不顯示圖片" value="${escAttr(hasImg ? it.image : '')}" data-news-field="image" data-idx="${idx}" />
+            <input class="admin-input" type="text" placeholder="留空即不顯示圖片" value="${escAttr(hasImg ? normImg(it.image) : '')}" data-news-field="image" data-idx="${idx}" />
           </label>
           <label class="admin-label">原文章連結
             <input class="admin-input" type="url" value="${escAttr(it.link || '')}" data-news-field="link" data-idx="${idx}" />
@@ -1201,7 +1219,7 @@ const bootApp = () => {
           <textarea class="admin-textarea" data-king-field="text" data-idx="${idx}">${escHtml(it.text || '')}</textarea>
         </label>
         <label class="admin-label">圖片網址（留空則不顯示圖片）
-          <input class="admin-input" type="text" placeholder="留空即不顯示圖片" value="${escAttr(hasImg ? it.image : '')}" data-king-field="image" data-idx="${idx}" />
+          <input class="admin-input" type="text" placeholder="留空即不顯示圖片" value="${escAttr(hasImg ? normImg(it.image) : '')}" data-king-field="image" data-idx="${idx}" />
         </label>
       `;
       wrap.appendChild(card);
