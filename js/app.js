@@ -58,7 +58,7 @@ const bootApp = () => {
 
   const cfg = window.JPMINE_CONFIG ? { ...fallbackCfg, ...window.JPMINE_CONFIG } : fallbackCfg;
   const $ = (id) => document.getElementById(id);
-  const CACHE_DATA_KEY = 'jpmine_firebase_cache_v27';
+  const CACHE_DATA_KEY = 'jpmine_firebase_cache_v28';
 
   const newsCache = new Map();
   let kingItems = [];
@@ -71,6 +71,7 @@ const bootApp = () => {
   let activeNews = 'anime';
   let isPullingSite = false;
   let lastPullError = '';
+  let toastTimer = null;
 
   let fbCtx = { ready: false, auth: null, db: null, fns: null, error: '' };
 
@@ -79,6 +80,22 @@ const bootApp = () => {
     String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const escHtml = (s = '') =>
     String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+  const showToast = (msg, duration = 2600) => {
+    if (!msg) return;
+    let el = document.querySelector('.jp-toast');
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'jp-toast';
+      document.body.appendChild(el);
+    }
+    el.textContent = msg;
+    el.classList.remove('show');
+    void el.offsetWidth;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), duration);
+  };
 
   const cleanUrl = (raw = '') => {
     let url = String(raw).replace(/&amp;/g, '&').trim();
@@ -97,7 +114,6 @@ const bootApp = () => {
     let url = cleanUrl(trimmed).replace(/[,;)]+$/, '');
     if (url.startsWith('//')) url = `https:${url}`;
 
-    // 自動轉換 Google 雲端硬碟分享連結為可直接顯示的圖片網址
     const driveMatch =
       url.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/) ||
       url.match(/drive\.google\.com\/open\?id=([a-zA-Z0-9_-]+)/) ||
@@ -131,7 +147,7 @@ const bootApp = () => {
 
   const makeImg = (raw, alt, eager = false) => {
     let src = normImg(raw) || cfg.fallbackLogo;
-    if (src.startsWith('./data/')) src = `${src}?v=27&t=${dataBust}`;
+    if (src.startsWith('./data/')) src = `${src}?v=28&t=${dataBust}`;
     const img = Object.assign(document.createElement('img'), {
       src,
       alt: alt || '日麥共同娛樂',
@@ -764,7 +780,7 @@ const bootApp = () => {
     if (monthBar) monthBar.innerHTML = '';
 
     if (isPullingSite && !items.length) {
-      pane.innerHTML = `<div class="skeleton-loader"><span>正在從原網站同步「${escHtml(cfg.pages.news[key].label)}」...</span></div>`;
+      pane.innerHTML = `<div class="skeleton-loader"><span>正在同步「${escHtml(cfg.pages.news[key].label)}」...</span></div>`;
       return;
     }
 
@@ -787,6 +803,8 @@ const bootApp = () => {
     }
 
     pane.innerHTML = '';
+    let staggerIdx = 0;
+
     (selMonth === 'ALL' ? months : [selMonth]).forEach((m) => {
       const list = items.filter((it) => it.month === m);
       if (!list.length) return;
@@ -801,6 +819,7 @@ const bootApp = () => {
       list.forEach((it) => {
         const card = document.createElement('article');
         card.className = 'news-media-card';
+        card.style.setProperty('--stagger-idx', Math.min(staggerIdx++, 8));
 
         if (isValidContentImage(it.image)) {
           const thumb = document.createElement('div');
@@ -834,7 +853,7 @@ const bootApp = () => {
     }
 
     if (isPullingSite && !kingItems.length) {
-      pane.innerHTML = `<div class="skeleton-loader"><span>正在從原網站同步得獎名單...</span></div>`;
+      pane.innerHTML = `<div class="skeleton-loader"><span>正在同步得獎名單...</span></div>`;
       return;
     }
 
@@ -851,9 +870,10 @@ const bootApp = () => {
 
     const grid = document.createElement('div');
     grid.className = 'king-showcase-grid';
-    list.forEach((it) => {
+    list.forEach((it, idx) => {
       const card = document.createElement('article');
       card.className = 'king-award-card';
+      card.style.setProperty('--stagger-idx', Math.min(idx, 8));
 
       if (isValidContentImage(it.image)) {
         const thumb = document.createElement('div');
@@ -929,6 +949,7 @@ const bootApp = () => {
       };
       isPullingSite = false;
       applySiteContent(merged, false);
+      if (force) showToast(pulled.fetchedCount > 0 ? '✨ 已同步最新內容' : '⚠️ 代理忙碌中，顯示目前快取內容');
     } catch (_) {
       isPullingSite = false;
       renderNews(activeNews);
@@ -1026,7 +1047,6 @@ const bootApp = () => {
       reader.readAsDataURL(file);
     });
 
-  // 即時更新管理員卡片內的預覽圖與錯誤提示
   const bindAdminLiveImagePreview = (card, imgInput, getTargetItem) => {
     const imgRow = card.querySelector('.admin-img-row');
     if (!imgRow || !imgInput) return;
@@ -1085,7 +1105,7 @@ const bootApp = () => {
     draftData.slides.forEach((s, idx) => {
       const card = document.createElement('div');
       card.className = 'admin-item-card';
-      const previewSrc = s.image.startsWith('./data/') ? `${s.image}?v=27&t=${dataBust}` : s.image;
+      const previewSrc = s.image.startsWith('./data/') ? `${s.image}?v=28&t=${dataBust}` : s.image;
 
       card.innerHTML = `
         <div class="admin-item-head">
@@ -1125,6 +1145,7 @@ const bootApp = () => {
         if (!file) return;
         draftData.slides[Number(e.target.dataset.slideFile)].image = await compressImageFile(file, 900, 0.72);
         renderAdminSlidesForm();
+        showToast('📷 已套用壓縮圖片');
       };
     });
   };
@@ -1199,6 +1220,7 @@ const bootApp = () => {
         if (!file) return;
         draftData.news[cat][Number(e.target.dataset.newsFile)].image = await compressImageFile(file, 720, 0.68);
         renderAdminNewsForm();
+        showToast('📷 已套用文章封面圖');
       };
     });
   };
@@ -1283,6 +1305,7 @@ const bootApp = () => {
         if (!file) return;
         draftData.king[Number(e.target.dataset.kingFile)].image = await compressImageFile(file, 720, 0.68);
         renderAdminKingForm();
+        showToast('📷 已套用得獎名單圖片');
       };
     });
   };
@@ -1359,10 +1382,12 @@ const bootApp = () => {
         const warnMsg = '⚠️ 代理伺服器暫時忙碌，建議直接在此編輯文章並使用「📷 選擇圖片」或貼入圖片網址。';
         if (statusEl) statusEl.textContent = warnMsg;
         if ($('firebaseStatusInfo')) $('firebaseStatusInfo').textContent = warnMsg;
+        showToast('⚠️ 代理忙碌中，可手動補圖或稍後再試');
       } else {
         const okMsg = `✅ 已載入共 ${totalCount} 筆資料（動漫 ${pulled.anime.length}、J-POP ${pulled.jpop.length}、關於日麥 ${pulled.about.length}、人氣王 ${pulled.king.length}），請按「儲存並發布全站」。`;
         if (statusEl) statusEl.textContent = okMsg;
         if ($('firebaseStatusInfo')) $('firebaseStatusInfo').textContent = okMsg;
+        showToast(`✅ 已載入 ${totalCount} 筆資料`);
       }
     } catch (err) {
       if (statusEl) statusEl.textContent = `❌ 抓取失敗：${err.message}`;
@@ -1417,12 +1442,14 @@ const bootApp = () => {
       const cat = $('adminNewsCatSelect').value;
       draftData.news[cat].unshift({ month: '最新情報', title: '', text: '', image: '', link: cfg.pages.news[cat].url });
       renderAdminNewsForm();
+      showToast('＋ 已新增空白文章卡片');
     };
   }
   if ($('adminAddKingBtn')) {
     $('adminAddKingBtn').onclick = () => {
       draftData.king.unshift({ edition: '第二屆', kingType: 'J-POP藝人', title: '', text: '', image: '', link: cfg.pages.king.url });
       renderAdminKingForm();
+      showToast('＋ 已新增得獎名單卡片');
     };
   }
   if ($('adminExportJsonBtn')) {
@@ -1432,6 +1459,7 @@ const bootApp = () => {
       a.href = URL.createObjectURL(blob);
       a.download = 'site-data.json';
       a.click();
+      showToast('📥 已匯出 site-data.json 備份');
     };
   }
 
@@ -1442,6 +1470,7 @@ const bootApp = () => {
     applyAdminUiState();
     if ($('adminEditorModal')) $('adminEditorModal').style.display = 'none';
     if ($('adminLoginModal')) $('adminLoginModal').style.display = 'none';
+    showToast('已登出管理員模式');
   };
   if ($('adminLogoutFromEditorBtn')) $('adminLogoutFromEditorBtn').onclick = logoutAdmin;
 
@@ -1477,6 +1506,7 @@ const bootApp = () => {
         applyAdminUiState();
         $('adminLoginModal').style.display = 'none';
         $('adminLoginPassword').value = '';
+        showToast('👑 管理員登入成功');
         openAdminEditor('slides');
       } catch (err) {
         msgBox.style.display = 'block';
@@ -1515,6 +1545,7 @@ const bootApp = () => {
       const byteSize = new Blob([JSON.stringify(draftData)]).size;
       if (byteSize > 980000) {
         statusEl.textContent = '⚠️ 圖片總容量超過免費資料庫 1MB 上限，請改用貼圖片網址或減少本機上傳張數';
+        showToast('⚠️ 圖片總容量超過 1MB 上限');
         return;
       }
 
@@ -1525,6 +1556,7 @@ const bootApp = () => {
         dataBust = Date.now();
         applySiteContent(draftData, true);
         statusEl.textContent = '🎉 已成功發布！所有訪客已即時同步';
+        showToast('🎉 已成功發布並同步全站！');
       } catch (err) {
         statusEl.textContent = `❌ 發布失敗：${err.message}`;
       } finally {
@@ -1588,7 +1620,7 @@ const bootApp = () => {
     }
   })();
 
-  navigator.serviceWorker?.register('./sw.js?v=27').catch(() => {});
+  navigator.serviceWorker?.register('./sw.js?v=28').catch(() => {});
 };
 
 if (document.readyState === 'loading') {
