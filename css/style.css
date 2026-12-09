@@ -1757,3 +1757,94 @@ nav, .bottom-nav, .floating-nav {
 #view-home div:has(> .lazy-frame) {
   padding: 14px 12px 12px !important;
 }
+/* ==========================================================================
+   日麥共同娛樂 v31 — 修復分頁重疊、日曆遮罩與 4 顆按鈕單排對齊
+   ========================================================================== */
+
+/* 1. 嚴格控制分頁顯示：未啟用的分頁強制隱藏，徹底解決首頁與新聞頁重疊 */
+.page-view:not(.active),
+#view-home:not(.active),
+#view-news:not(.active),
+#view-king:not(.active) {
+  display: none !important;
+}
+
+/* 2. 首頁啟用時採用 4 欄網格：一般區塊佔滿整行，4 顆快捷按鈕自動並排成 1 列 */
+#view-home.active {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 12px 6px !important;
+  padding-top: 4px !important;
+}
+
+#view-home.active > * {
+  grid-column: 1 / -1 !important;
+  min-width: 0;
+}
+
+/* 情況 A：若 4 顆按鈕都在同一個外層容器中 */
+#view-home.active div:has(> #btnFormLink):has(> #btnInstagram),
+#view-home.active section:has(> #btnFormLink):has(> #btnInstagram) {
+  grid-column: 1 / -1 !important;
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 6px !important;
+}
+
+/* 情況 B：若 4 顆按鈕分為上下兩個容器（各 2 顆），強制左右各佔 2 欄並排成同一列 */
+#view-home.active > div:has(> #btnFormLink):not(:has(> #btnInstagram)),
+#view-home.active > div:has(> #btnInstagram):not(:has(> #btnFormLink)) {
+  grid-column: span 2 !important;
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 6px !important;
+}
+
+/* 情況 C：若按鈕外層還有共同父層包住兩個子容器 */
+#view-home.active > div:has(> div > #btnFormLink):has(> div > #btnInstagram) {
+  grid-column: 1 / -1 !important;
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 6px !important;
+}
+
+#view-home.active > div:has(> div > #btnFormLink):has(> div > #btnInstagram) > div {
+  display: contents !important;
+}
+
+/* 3. 精簡膠囊按鈕尺寸與圖示防破圖 */
+#btnFormLink,
+#btnSiteLink,
+#btnInstagram,
+#btnThreads {
+  min-height: 36px !important;
+  height: 36px !important;
+  padding: 0 5px !important;
+  gap: 3px !important;
+  border-radius: 999px !important;
+  font-size: clamp(10.5px, 2.6vw, 12px) !important;
+  font-weight: 800 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+#btnFormLink img,
+#btnSiteLink img,
+#btnInstagram img,
+#btnThreads img,
+#btnInstagram svg,
+#btnThreads svg {
+  width: 14px !important;
+  height: 14px !important;
+  min-width: 14px !important;
+  object-fit: contain !important;
+  flex-shrink: 0 !important;
+}
+
+/* 4. 確保已載入的 Google 日曆不被載入遮罩擋住 */
+.lazy-frame[data-loaded="1"] iframe {
+  position: relative;
+  z-index: 2;
+}
+
