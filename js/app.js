@@ -58,7 +58,7 @@ const bootApp = () => {
 
   const cfg = window.JPMINE_CONFIG ? { ...fallbackCfg, ...window.JPMINE_CONFIG } : fallbackCfg;
   const $ = (id) => document.getElementById(id);
-  const CACHE_DATA_KEY = 'jpmine_firebase_cache_v32';
+  const CACHE_DATA_KEY = 'jpmine_firebase_cache_v33';
 
   const newsCache = new Map();
   let kingItems = [];
@@ -164,11 +164,12 @@ const bootApp = () => {
 
   const makeImg = (raw, alt, eager = false) => {
     let src = normImg(raw) || cfg.fallbackLogo;
-    if (src.startsWith('./data/')) src = `${src}?v=32&t=${dataBust}`;
+    if (src.startsWith('./data/')) src = `${src}?v=33&t=${dataBust}`;
     const img = Object.assign(document.createElement('img'), {
       src,
       alt: alt || '日麥共同娛樂',
       loading: eager ? 'eager' : 'lazy',
+      decoding: 'async',
       referrerPolicy: 'no-referrer'
     });
     if (src.includes('日麥商標.jpg')) img.classList.add('is-fallback-logo');
@@ -665,23 +666,13 @@ const bootApp = () => {
   navBtns.forEach((b) => { b.onclick = () => switchPage(b.dataset.target); });
   if ($('headerBackBtn')) $('headerBackBtn').onclick = () => switchPage('home');
 
-  // ==================== 2. 首頁輪播（完整顯示＋比例自適應） ====================
+  // ==================== 2. 首頁輪播（GPU 原生合成滑動＋完整顯示） ====================
   const track = $('carouselTrack');
   const dotsWrap = $('carouselDots');
   const capBox = document.querySelector('.carousel-caption-box');
   const vp = $('carouselViewport');
-  let slideRatios = [];
   let curIdx = 0;
-  let curPct = 0;
-  let tgtPct = 0;
-  let rafId = null;
   let autoTimer = null;
-
-  const syncViewportRatio = (i) => {
-    if (!vp) return;
-    const ar = slideRatios[i] || '4 / 3';
-    vp.style.setProperty('--carousel-ar', ar);
-  };
 
   const updateCaption = (i) => {
     const item = slides[i] || slides[0];
@@ -695,31 +686,12 @@ const bootApp = () => {
     }
   };
 
-  const animateTrack = () => {
-    if (rafId || !track) return;
-    let last = performance.now();
-    const step = (now) => {
-      const dt = Math.min((now - last) / 1000, 0.05);
-      last = now;
-      const diff = tgtPct - curPct;
-      if (Math.abs(diff) < 0.05) {
-        curPct = tgtPct;
-        track.style.transform = `translate3d(-${curPct}%,0,0)`;
-        rafId = null;
-        return;
-      }
-      curPct += diff * (1 - Math.exp(-16 * dt));
-      track.style.transform = `translate3d(-${curPct}%,0,0)`;
-      rafId = requestAnimationFrame(step);
-    };
-    rafId = requestAnimationFrame(step);
-  };
-
   const goTo = (i) => {
+    if (!slides.length) return;
     curIdx = (i + slides.length) % slides.length;
-    tgtPct = curIdx * 100;
-    animateTrack();
-    syncViewportRatio(curIdx);
+    if (track) {
+      track.style.transform = `translate3d(-${curIdx * 100}%, 0, 0)`;
+    }
     dotsWrap?.querySelectorAll('.carousel-dot').forEach((d, idx) => d.classList.toggle('active', idx === curIdx));
     updateCaption(curIdx);
   };
@@ -731,60 +703,81 @@ const bootApp = () => {
 
   const renderCarousel = (list) => {
     slides = list;
-    slideRatios = new Array(list.length).fill('4 / 3');
     if (!track || !dotsWrap) return;
     track.innerHTML = '';
     dotsWrap.innerHTML = '';
-    curIdx = curPct = tgtPct = 0;
-    track.style.transform = 'translate3d(0,0,0)';
+    curIdx = 0;
+    track.style.transition = 'none';
+    track.style.transform = 'translate3d(0, 0, 0)';
+    void track.offsetWidth;
+    track.style.transition = '';
 
     slides.forEach((s, i) => {
       const slide = document.createElement('div');
       slide.className = 'carousel-slide';
-      const img = makeImg(s.image, s.title, i === 0);
-
-      const applySlideMetrics = () => {
-        if (img.naturalWidth && img.naturalHeight) {
-          // 比例夾在 3:4 (0.75) 至 16:9 (1.78) 之間，兼顧完整顯示與頁面高度
-          const rawRatio = img.naturalWidth / img.naturalHeight;
-          const clamped = Math.min(Math.max(rawRatio, 0.75), 1.78);
-          slideRatios[i] = clamped.toFixed(4);
-          if (i === curIdx) syncViewportRatio(i);
-        }
-        if (img.currentSrc || img.src) {
-          slide.style.setProperty('--slide-bg', `url("${img.currentSrc || img.src}")`);
-        }
-      };
-
-      img.addEventListener('load', applySlideMetrics);
-      if (img.complete) applySlideMetrics();
-
-      slide.appendChild(img);
+      slide.appendChild(makeImg(s.image, s.title, i === 0));
       track.appendChild(slide);
 
       const dot = Object.assign(document.createElement('button'), {
         className: `carousel-dot ${i === 0 ? 'active' : ''}`,
         ariaLabel: `第 ${i + 1} 張`
       });
-      dot.onclick = () => goTo(i);
+      dot.onclick = () => {
+        goTo(i);
+        startAuto();
+      };
       dotsWrap.appendChild(dot);
     });
-    syncViewportRatio(0);
     updateCaption(0);
     startAuto();
   };
 
-  if ($('carouselPrev')) $('carouselPrev').onclick = () => goTo(curIdx - 1);
-  if ($('carouselNext')) $('carouselNext').onclick = () => goTo(curIdx + 1);
+  if ($('carouselPrev')) $('carouselPrev').onclick = () => { goTo(curIdx - 1); startAuto(); };
+  if ($('carouselNext')) $('carouselNext').onclick = () => { goTo(curIdx + 1); startAuto(); };
 
-  let touchX = 0;
-  if (vp) {
-    vp.addEventListener('touchstart', (e) => { touchX = e.changedTouches[0].screenX; clearInterval(autoTimer); }, { passive: true });
-    vp.addEventListener('touchend', (e) => {
-      const dx = touchX - e.changedTouches[0].screenX;
-      if (Math.abs(dx) > 36) goTo(dx > 0 ? curIdx + 1 : curIdx - 1);
-      startAuto();
+  let touchStartX = 0;
+  let touchStartY = 0;
+  let isHorizontalSwipe = false;
+
+  if (vp && track) {
+    vp.addEventListener('touchstart', (e) => {
+      touchStartX = e.touches[0].clientX;
+      touchStartY = e.touches[0].clientY;
+      isHorizontalSwipe = false;
+      clearInterval(autoTimer);
     }, { passive: true });
+
+    vp.addEventListener('touchmove', (e) => {
+      const dx = e.touches[0].clientX - touchStartX;
+      const dy = e.touches[0].clientY - touchStartY;
+      if (!isHorizontalSwipe) {
+        if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 6) {
+          isHorizontalSwipe = true;
+          track.style.transition = 'none';
+        } else {
+          return;
+        }
+      }
+      const width = vp.offsetWidth || 360;
+      const pct = curIdx * 100 - (dx / width) * 100;
+      track.style.transform = `translate3d(-${pct}%, 0, 0)`;
+    }, { passive: true });
+
+    const finishSwipe = (e) => {
+      track.style.transition = '';
+      if (isHorizontalSwipe) {
+        const endX = e.changedTouches?.[0]?.clientX ?? touchStartX;
+        const dx = endX - touchStartX;
+        if (dx < -36) goTo(curIdx + 1);
+        else if (dx > 36) goTo(curIdx - 1);
+        else goTo(curIdx);
+      }
+      isHorizontalSwipe = false;
+      startAuto();
+    };
+
+    vp.addEventListener('touchend', finishSwipe, { passive: true });
+    vp.addEventListener('touchcancel', finishSwipe, { passive: true });
   }
 
   // ==================== 3. Google 日曆立即掛載與逾時自動解除遮罩 ====================
@@ -1139,7 +1132,7 @@ const bootApp = () => {
     draftData.slides.forEach((s, idx) => {
       const card = document.createElement('div');
       card.className = 'admin-item-card';
-      const previewSrc = s.image.startsWith('./data/') ? `${s.image}?v=32&t=${dataBust}` : s.image;
+      const previewSrc = s.image.startsWith('./data/') ? `${s.image}?v=33&t=${dataBust}` : s.image;
 
       card.innerHTML = `
         <div class="admin-item-head">
@@ -1654,7 +1647,7 @@ const bootApp = () => {
     }
   })();
 
-  navigator.serviceWorker?.register('./sw.js?v=32').catch(() => {});
+  navigator.serviceWorker?.register('./sw.js?v=33').catch(() => {});
 };
 
 if (document.readyState === 'loading') {
