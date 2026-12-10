@@ -1847,4 +1847,68 @@ nav, .bottom-nav, .floating-nav {
   position: relative;
   z-index: 2;
 }
+/* ==========================================================================
+   日麥共同娛樂 v32 — 輪播圖片 100% 完整顯示（不裁切＋自適應比例＋柔焦補邊）
+   ========================================================================== */
+
+/* 1. 輪播外框改為依圖片實際比例平滑自適應，解除固定 16:10 強制裁切 */
+#carouselViewport {
+  aspect-ratio: var(--carousel-ar, 4 / 3) !important;
+  height: auto !important;
+  min-height: 200px !important;
+  max-height: 460px !important;
+  background: linear-gradient(145deg, #fff5f9 0%, #ffe3ee 100%) !important;
+  transition: aspect-ratio 0.35s var(--jp-ease), height 0.35s var(--jp-ease);
+}
+
+/* 2. 單張輪播容器與同色系柔焦背景層（消除黑邊） */
+.carousel-slide {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(145deg, #fff5f9 0%, #ffe3ee 100%);
+}
+
+.carousel-slide::before {
+  content: '';
+  position: absolute;
+  inset: -16px;
+  background-image: var(--slide-bg);
+  background-size: cover;
+  background-position: center;
+  filter: blur(22px) saturate(135%) brightness(0.98);
+  transform: scale(1.12);
+  opacity: 0.42;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* 3. 輪播圖片強制完整顯示（object-fit: contain），絕不裁切任何文字 */
+.carousel-slide img {
+  position: relative;
+  z-index: 1;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: contain !important;
+  object-position: center !important;
+}
+
+/* 4. 強化左右切換箭頭在淺粉色／白色圖片上的辨識度 */
+#carouselPrev,
+#carouselNext {
+  z-index: 4 !important;
+  top: 50% !important;
+  transform: translateY(-50%) !important;
+  background: rgba(35, 24, 32, 0.38) !important;
+  border: 1.5px solid rgba(255, 255, 255, 0.72) !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 14px rgba(35, 24, 32, 0.25) !important;
+}
+
+#carouselPrev:active,
+#carouselNext:active {
+  transform: translateY(-50%) scale(0.92) !important;
+}
 
