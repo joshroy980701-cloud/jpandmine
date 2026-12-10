@@ -1972,4 +1972,79 @@ nav, .bottom-nav, .floating-nav {
   -webkit-backdrop-filter: none !important;
   background: rgba(35, 24, 32, 0.48) !important;
 }
+/* ==========================================================================
+   日麥共同娛樂 v34 — 輪播卡片隨圖片流暢縮放（60fps 零卡頓＋完整顯示）
+   ========================================================================== */
 
+/* 1. 改用精確像素變數 --carousel-h 控制高度動畫，取代耗效能的 aspect-ratio 動畫 */
+#carouselViewport {
+  aspect-ratio: auto !important;
+  height: var(--carousel-h, 260px) !important;
+  min-height: 210px !important;
+  max-height: 430px !important;
+  will-change: height;
+  contain: layout paint;
+  transition: height 0.28s cubic-bezier(0.22, 1, 0.36, 1) !important;
+  background: radial-gradient(circle at 50% 45%, #fff9fc 0%, #ffe6f0 70%, #ffd6e7 100%) !important;
+}
+
+/* 2. 左右滑動軌道維持 GPU 合成層加速 */
+#carouselTrack {
+  will-change: transform;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+/* 3. 圖片 100% 完整顯示（object-fit: contain），無高耗能模糊背景層 */
+.carousel-slide {
+  background: transparent !important;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.carousel-slide::before {
+  display: none !important;
+  content: none !important;
+}
+
+.carousel-slide img {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: contain !important;
+  object-position: center !important;
+  transform: translateZ(0);
+}
+
+/* 4. 移除日曆卡片與輪播遮罩的即時毛玻璃重繪（卡片上下移動時 GPU 不再重算模糊） */
+#view-home .calendar-card,
+#view-home .section-card:has(.lazy-frame),
+#view-home section:has(.lazy-frame),
+#view-home div:has(> .lazy-frame) {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: rgba(255, 255, 255, 0.96) !important;
+}
+
+.carousel-caption-box {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: linear-gradient(
+    180deg,
+    rgba(22, 12, 18, 0) 0%,
+    rgba(22, 12, 18, 0.68) 42%,
+    rgba(22, 12, 18, 0.92) 100%
+  ) !important;
+}
+
+#carouselPrev,
+#carouselNext {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: rgba(35, 24, 32, 0.48) !important;
+}
+
+/* 5. 輪播卡片放大縮小動畫期間，暫停下方日曆 iframe 的事件檢測以維持滿幀 */
+body.is-carousel-resizing .lazy-frame iframe {
+  pointer-events: none !important;
+}
