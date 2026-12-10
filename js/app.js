@@ -58,7 +58,7 @@ const bootApp = () => {
 
   const cfg = window.JPMINE_CONFIG ? { ...fallbackCfg, ...window.JPMINE_CONFIG } : fallbackCfg;
   const $ = (id) => document.getElementById(id);
-  const CACHE_DATA_KEY = 'jpmine_firebase_cache_v31';
+  const CACHE_DATA_KEY = 'jpmine_firebase_cache_v32';
 
   const newsCache = new Map();
   let kingItems = [];
@@ -133,7 +133,6 @@ const bootApp = () => {
     return true;
   };
 
-  // 修復社群快捷按鈕圖示破圖（若 ./IG.png 無法載入則自動替換為向量圖示）
   const fixSocialIconFallback = () => {
     const igImg = $('btnInstagram')?.querySelector('img');
     if (igImg) {
@@ -165,7 +164,7 @@ const bootApp = () => {
 
   const makeImg = (raw, alt, eager = false) => {
     let src = normImg(raw) || cfg.fallbackLogo;
-    if (src.startsWith('./data/')) src = `${src}?v=31&t=${dataBust}`;
+    if (src.startsWith('./data/')) src = `${src}?v=32&t=${dataBust}`;
     const img = Object.assign(document.createElement('img'), {
       src,
       alt: alt || '日麥共同娛樂',
@@ -666,15 +665,23 @@ const bootApp = () => {
   navBtns.forEach((b) => { b.onclick = () => switchPage(b.dataset.target); });
   if ($('headerBackBtn')) $('headerBackBtn').onclick = () => switchPage('home');
 
-  // ==================== 2. 首頁輪播 ====================
+  // ==================== 2. 首頁輪播（完整顯示＋比例自適應） ====================
   const track = $('carouselTrack');
   const dotsWrap = $('carouselDots');
   const capBox = document.querySelector('.carousel-caption-box');
+  const vp = $('carouselViewport');
+  let slideRatios = [];
   let curIdx = 0;
   let curPct = 0;
   let tgtPct = 0;
   let rafId = null;
   let autoTimer = null;
+
+  const syncViewportRatio = (i) => {
+    if (!vp) return;
+    const ar = slideRatios[i] || '4 / 3';
+    vp.style.setProperty('--carousel-ar', ar);
+  };
 
   const updateCaption = (i) => {
     const item = slides[i] || slides[0];
@@ -712,6 +719,7 @@ const bootApp = () => {
     curIdx = (i + slides.length) % slides.length;
     tgtPct = curIdx * 100;
     animateTrack();
+    syncViewportRatio(curIdx);
     dotsWrap?.querySelectorAll('.carousel-dot').forEach((d, idx) => d.classList.toggle('active', idx === curIdx));
     updateCaption(curIdx);
   };
@@ -723,6 +731,7 @@ const bootApp = () => {
 
   const renderCarousel = (list) => {
     slides = list;
+    slideRatios = new Array(list.length).fill('4 / 3');
     if (!track || !dotsWrap) return;
     track.innerHTML = '';
     dotsWrap.innerHTML = '';
@@ -732,7 +741,25 @@ const bootApp = () => {
     slides.forEach((s, i) => {
       const slide = document.createElement('div');
       slide.className = 'carousel-slide';
-      slide.appendChild(makeImg(s.image, s.title, i === 0));
+      const img = makeImg(s.image, s.title, i === 0);
+
+      const applySlideMetrics = () => {
+        if (img.naturalWidth && img.naturalHeight) {
+          // 比例夾在 3:4 (0.75) 至 16:9 (1.78) 之間，兼顧完整顯示與頁面高度
+          const rawRatio = img.naturalWidth / img.naturalHeight;
+          const clamped = Math.min(Math.max(rawRatio, 0.75), 1.78);
+          slideRatios[i] = clamped.toFixed(4);
+          if (i === curIdx) syncViewportRatio(i);
+        }
+        if (img.currentSrc || img.src) {
+          slide.style.setProperty('--slide-bg', `url("${img.currentSrc || img.src}")`);
+        }
+      };
+
+      img.addEventListener('load', applySlideMetrics);
+      if (img.complete) applySlideMetrics();
+
+      slide.appendChild(img);
       track.appendChild(slide);
 
       const dot = Object.assign(document.createElement('button'), {
@@ -742,6 +769,7 @@ const bootApp = () => {
       dot.onclick = () => goTo(i);
       dotsWrap.appendChild(dot);
     });
+    syncViewportRatio(0);
     updateCaption(0);
     startAuto();
   };
@@ -750,7 +778,6 @@ const bootApp = () => {
   if ($('carouselNext')) $('carouselNext').onclick = () => goTo(curIdx + 1);
 
   let touchX = 0;
-  const vp = $('carouselViewport');
   if (vp) {
     vp.addEventListener('touchstart', (e) => { touchX = e.changedTouches[0].screenX; clearInterval(autoTimer); }, { passive: true });
     vp.addEventListener('touchend', (e) => {
@@ -1112,7 +1139,7 @@ const bootApp = () => {
     draftData.slides.forEach((s, idx) => {
       const card = document.createElement('div');
       card.className = 'admin-item-card';
-      const previewSrc = s.image.startsWith('./data/') ? `${s.image}?v=31&t=${dataBust}` : s.image;
+      const previewSrc = s.image.startsWith('./data/') ? `${s.image}?v=32&t=${dataBust}` : s.image;
 
       card.innerHTML = `
         <div class="admin-item-head">
@@ -1627,7 +1654,7 @@ const bootApp = () => {
     }
   })();
 
-  navigator.serviceWorker?.register('./sw.js?v=31').catch(() => {});
+  navigator.serviceWorker?.register('./sw.js?v=32').catch(() => {});
 };
 
 if (document.readyState === 'loading') {
