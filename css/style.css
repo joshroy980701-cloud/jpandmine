@@ -2048,3 +2048,84 @@ nav, .bottom-nav, .floating-nav {
 body.is-carousel-resizing .lazy-frame iframe {
   pointer-events: none !important;
 }
+/* ==========================================================================
+   日麥共同娛樂 v35 — 輪播 60fps 純 GPU 加速（消除縮放重排＋圖片完整顯示）
+   ========================================================================== */
+
+/* 1. 固定穩定的輪播容器高度，徹底消除卡片放大縮小造成的整頁重排 */
+#carouselViewport {
+  aspect-ratio: auto !important;
+  height: clamp(260px, 66vw, 380px) !important;
+  min-height: 260px !important;
+  max-height: 380px !important;
+  transition: none !important;
+  will-change: auto !important;
+  contain: layout paint style;
+  box-shadow: 0 10px 24px -8px rgba(136, 14, 79, 0.22) !important;
+  background: radial-gradient(circle at 50% 44%, #fff9fc 0%, #ffe6f0 72%, #ffd6e7 100%) !important;
+}
+
+/* 2. 滑動軌道僅使用 GPU transform 合成層，不觸發任何版面重算 */
+#carouselTrack {
+  will-change: transform;
+  transform: translate3d(0, 0, 0);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  transition: transform 0.3s cubic-bezier(0.25, 1, 0.5, 1) !important;
+}
+
+/* 3. 每張投影片獨立 GPU 圖層＋圖片 100% 完整顯示（object-fit: contain） */
+.carousel-slide {
+  background: transparent !important;
+  transform: translate3d(0, 0, 0);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.carousel-slide::before {
+  display: none !important;
+  content: none !important;
+}
+
+.carousel-slide img {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: contain !important;
+  object-position: center !important;
+  transform: translateZ(0);
+}
+
+/* 4. 取消文字區強制動畫重排與所有首頁元素的即時毛玻璃重繪 */
+.carousel-caption-box,
+.carousel-caption-box.caption-swap {
+  animation: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: linear-gradient(
+    180deg,
+    rgba(22, 12, 18, 0) 0%,
+    rgba(22, 12, 18, 0.7) 42%,
+    rgba(22, 12, 18, 0.92) 100%
+  ) !important;
+}
+
+#carouselPrev,
+#carouselNext {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: rgba(35, 24, 32, 0.52) !important;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.2) !important;
+}
+
+#btnFormLink,
+#btnSiteLink,
+#btnInstagram,
+#btnThreads,
+#view-home .quick-btn,
+#view-home .calendar-card,
+#view-home .section-card:has(.lazy-frame),
+#view-home section:has(.lazy-frame),
+#view-home div:has(> .lazy-frame) {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
