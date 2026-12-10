@@ -1911,4 +1911,65 @@ nav, .bottom-nav, .floating-nav {
 #carouselNext:active {
   transform: translateY(-50%) scale(0.92) !important;
 }
+/* ==========================================================================
+   日麥共同娛樂 v33 — 輪播動畫 GPU 60fps 順滑優化（保留圖片完整顯示）
+   ========================================================================== */
+
+/* 1. 固定穩定的輪播外框高度，徹底消除切換時的整頁重排（Layout Reflow） */
+#carouselViewport {
+  aspect-ratio: auto !important;
+  height: clamp(235px, 58vw, 350px) !important;
+  min-height: 235px !important;
+  max-height: 350px !important;
+  transition: none !important;
+  contain: layout paint;
+  background: radial-gradient(circle at 50% 42%, #fff8fb 0%, #ffe3ee 68%, #ffd2e4 100%) !important;
+}
+
+/* 2. 啟用 GPU 合成層加速，平滑過渡輪播位移 */
+#carouselTrack {
+  will-change: transform;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+/* 3. 移除高耗能的 blur(22px) 濾鏡層，保留完整顯示（object-fit: contain） */
+.carousel-slide {
+  background: transparent !important;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.carousel-slide::before {
+  display: none !important;
+  content: none !important;
+}
+
+.carousel-slide img {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: contain !important;
+  object-position: center !important;
+  transform: translateZ(0);
+}
+
+/* 4. 取消文字區與切換按鈕的即時毛玻璃重繪，改用純漸層與高對比半透明底色 */
+.carousel-caption-box {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: linear-gradient(
+    180deg,
+    rgba(22, 12, 18, 0) 0%,
+    rgba(22, 12, 18, 0.68) 42%,
+    rgba(22, 12, 18, 0.92) 100%
+  ) !important;
+}
+
+#carouselPrev,
+#carouselNext {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: rgba(35, 24, 32, 0.48) !important;
+}
 
