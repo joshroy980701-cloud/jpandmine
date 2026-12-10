@@ -58,7 +58,7 @@ const bootApp = () => {
 
   const cfg = window.JPMINE_CONFIG ? { ...fallbackCfg, ...window.JPMINE_CONFIG } : fallbackCfg;
   const $ = (id) => document.getElementById(id);
-  const CACHE_DATA_KEY = 'jpmine_firebase_cache_v34';
+  const CACHE_DATA_KEY = 'jpmine_firebase_cache_v35';
 
   const newsCache = new Map();
   let kingItems = [];
@@ -164,7 +164,7 @@ const bootApp = () => {
 
   const makeImg = (raw, alt, eager = false) => {
     let src = normImg(raw) || cfg.fallbackLogo;
-    if (src.startsWith('./data/')) src = `${src}?v=34&t=${dataBust}`;
+    if (src.startsWith('./data/')) src = `${src}?v=35&t=${dataBust}`;
     const img = Object.assign(document.createElement('img'), {
       src,
       alt: alt || '日麥共同娛樂',
@@ -666,48 +666,18 @@ const bootApp = () => {
   navBtns.forEach((b) => { b.onclick = () => switchPage(b.dataset.target); });
   if ($('headerBackBtn')) $('headerBackBtn').onclick = () => switchPage('home');
 
-  // ==================== 2. 首頁輪播（GPU 滑動＋60fps 流暢卡片高度自適應） ====================
+  // ==================== 2. 首頁輪播（純 GPU 合成滑動＋圖片完整顯示） ====================
   const track = $('carouselTrack');
   const dotsWrap = $('carouselDots');
-  const capBox = document.querySelector('.carousel-caption-box');
   const vp = $('carouselViewport');
-  let slideRatios = [];
   let curIdx = 0;
   let autoTimer = null;
-  let resizeUnlockTimer = null;
-
-  const syncViewportHeight = (i, instant = false) => {
-    if (!vp) return;
-    const ratio = slideRatios[i] || 1.35;
-    const width = vp.clientWidth || Math.min(window.innerWidth - 24, 520);
-    const targetH = Math.min(Math.max(Math.round(width / ratio), 210), 430);
-
-    if (instant) {
-      vp.style.transition = 'none';
-      vp.style.setProperty('--carousel-h', `${targetH}px`);
-      void vp.offsetWidth;
-      vp.style.transition = '';
-      return;
-    }
-
-    document.body.classList.add('is-carousel-resizing');
-    vp.style.setProperty('--carousel-h', `${targetH}px`);
-    clearTimeout(resizeUnlockTimer);
-    resizeUnlockTimer = setTimeout(() => {
-      document.body.classList.remove('is-carousel-resizing');
-    }, 310);
-  };
 
   const updateCaption = (i) => {
     const item = slides[i] || slides[0];
     if ($('captionTag')) $('captionTag').textContent = item.tag;
     if ($('captionTitle')) $('captionTitle').textContent = item.title;
     if ($('captionDesc')) $('captionDesc').textContent = item.description;
-    if (capBox) {
-      capBox.classList.remove('caption-swap');
-      void capBox.offsetWidth;
-      capBox.classList.add('caption-swap');
-    }
   };
 
   const goTo = (i) => {
@@ -716,7 +686,6 @@ const bootApp = () => {
     if (track) {
       track.style.transform = `translate3d(-${curIdx * 100}%, 0, 0)`;
     }
-    syncViewportHeight(curIdx, false);
     dotsWrap?.querySelectorAll('.carousel-dot').forEach((d, idx) => d.classList.toggle('active', idx === curIdx));
     updateCaption(curIdx);
   };
@@ -728,7 +697,6 @@ const bootApp = () => {
 
   const renderCarousel = (list) => {
     slides = list;
-    slideRatios = new Array(list.length).fill(1.35);
     if (!track || !dotsWrap) return;
     track.innerHTML = '';
     dotsWrap.innerHTML = '';
@@ -742,19 +710,7 @@ const bootApp = () => {
       const slide = document.createElement('div');
       slide.className = 'carousel-slide';
       const img = makeImg(s.image, s.title, true);
-
-      const recordRatio = () => {
-        if (img.naturalWidth && img.naturalHeight) {
-          const rawRatio = img.naturalWidth / img.naturalHeight;
-          slideRatios[i] = Math.min(Math.max(rawRatio, 0.78), 1.85);
-          if (i === curIdx) syncViewportHeight(i, true);
-        }
-      };
-
-      img.addEventListener('load', recordRatio);
-      if (img.complete) recordRatio();
-      img.decode?.().then(recordRatio).catch(() => {});
-
+      img.decode?.().catch(() => {});
       slide.appendChild(img);
       track.appendChild(slide);
 
@@ -768,12 +724,9 @@ const bootApp = () => {
       };
       dotsWrap.appendChild(dot);
     });
-    syncViewportHeight(0, true);
     updateCaption(0);
     startAuto();
   };
-
-  window.addEventListener('resize', () => syncViewportHeight(curIdx, true), { passive: true });
 
   if ($('carouselPrev')) $('carouselPrev').onclick = () => { goTo(curIdx - 1); startAuto(); };
   if ($('carouselNext')) $('carouselNext').onclick = () => { goTo(curIdx + 1); startAuto(); };
@@ -781,6 +734,8 @@ const bootApp = () => {
   let touchStartX = 0;
   let touchStartY = 0;
   let isHorizontalSwipe = false;
+  let dragRafId = null;
+  let latestDragPct = 0;
 
   if (vp && track) {
     vp.addEventListener('touchstart', (e) => {
@@ -801,12 +756,21 @@ const bootApp = () => {
           return;
         }
       }
-      const width = vp.offsetWidth || 360;
-      const pct = curIdx * 100 - (dx / width) * 100;
-      track.style.transform = `translate3d(-${pct}%, 0, 0)`;
+      const width = vp.clientWidth || 360;
+      latestDragPct = curIdx * 100 - (dx / width) * 100;
+      if (!dragRafId) {
+        dragRafId = requestAnimationFrame(() => {
+          track.style.transform = `translate3d(-${latestDragPct}%, 0, 0)`;
+          dragRafId = null;
+        });
+      }
     }, { passive: true });
 
     const finishSwipe = (e) => {
+      if (dragRafId) {
+        cancelAnimationFrame(dragRafId);
+        dragRafId = null;
+      }
       track.style.transition = '';
       if (isHorizontalSwipe) {
         const endX = e.changedTouches?.[0]?.clientX ?? touchStartX;
@@ -1175,7 +1139,7 @@ const bootApp = () => {
     draftData.slides.forEach((s, idx) => {
       const card = document.createElement('div');
       card.className = 'admin-item-card';
-      const previewSrc = s.image.startsWith('./data/') ? `${s.image}?v=34&t=${dataBust}` : s.image;
+      const previewSrc = s.image.startsWith('./data/') ? `${s.image}?v=35&t=${dataBust}` : s.image;
 
       card.innerHTML = `
         <div class="admin-item-head">
@@ -1690,7 +1654,7 @@ const bootApp = () => {
     }
   })();
 
-  navigator.serviceWorker?.register('./sw.js?v=34').catch(() => {});
+  navigator.serviceWorker?.register('./sw.js?v=35').catch(() => {});
 };
 
 if (document.readyState === 'loading') {
