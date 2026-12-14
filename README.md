@@ -1,4 +1,4 @@
-# 日麥共同娛樂（Japan and Minecraft Entertainment）
+# 日麥共同娛樂（Japan and Minecraft）
 
 **日麥共同娛樂**官方資訊整合網站與漸進式網頁應用程式（PWA），整合首頁精選輪播、生日與演唱會互動日曆、歷年動漫與 J-POP 新聞情報，以及日麥盃人氣王得獎名單，並內建 Firebase 雲端即時管理員後台。
 
