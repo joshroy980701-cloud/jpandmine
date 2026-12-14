@@ -1,20 +1,19 @@
-const CACHE_NAME = 'jpmine-shell-v43';
-const IMG_CACHE = 'jpmine-images-v43';
+const CACHE_NAME = 'jpmine-shell-v44';
+const IMG_CACHE = 'jpmine-images-v44';
 
 const SHELL_ASSETS = [
   './',
   './index.html',
-  './manifest.json?v=43',
-  './css/style.css?v=43',
-  './js/config.js?v=43',
-  './js/app.js?v=43',
+  './manifest.json?v=44',
+  './css/style.css?v=44',
+  './js/config.js?v=44',
+  './js/app.js?v=44',
   './日麥商標.png',
-  './data/slide-1.jpg?v=43',
-  './data/slide-2.jpg?v=43',
-  './data/slide-3.jpg?v=43',
-  './data/slide-4.jpg?v=43'
+  './data/slide-1.jpg?v=44',
+  './data/slide-2.jpg?v=44',
+  './data/slide-3.jpg?v=44',
+  './data/slide-4.jpg?v=44'
 ];
-
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -79,19 +78,39 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 同源核心檔案：Stale-While-Revalidate（0ms 立即回傳快取，同時背景抓新版）
+  // 網頁主架構（index.html）：優先取最新版（2.5 秒逾時改讀快取），確保版本號即時更新
+  if (
+    url.origin === self.location.origin &&
+    (req.mode === 'navigate' || url.pathname.endsWith('/') || url.pathname.endsWith('.html'))
+  ) {
+    event.respondWith(
+      caches.open(CACHE_NAME).then(async (cache) => {
+        try {
+          const fresh = await fetch(req, { cache: 'no-cache', signal: AbortSignal.timeout(2500) });
+          if (fresh && fresh.ok) {
+            cache.put('./index.html', fresh.clone());
+            return fresh;
+          }
+        } catch (_) {}
+        return (await cache.match('./index.html')) || (await cache.match('./')) || Response.error();
+      })
+    );
+    return;
+  }
+
+  // 同源帶版本號靜態檔：嚴格比對完整網址（不忽略 ?v= 參數）
   if (url.origin === self.location.origin) {
     event.respondWith(
       caches.open(CACHE_NAME).then(async (cache) => {
-        const cached = await cache.match(req) || await cache.match(req, { ignoreSearch: true });
-        const fetchPromise = fetch(req, { cache: 'no-cache' })
-          .then((fresh) => {
-            if (fresh && fresh.ok) cache.put(req, fresh.clone());
-            return fresh;
-          })
-          .catch(() => null);
-
-        return cached || (await fetchPromise) || Response.error();
+        const cached = await cache.match(req);
+        if (cached) return cached;
+        try {
+          const fresh = await fetch(req, { cache: 'no-cache' });
+          if (fresh && fresh.ok) cache.put(req, fresh.clone());
+          return fresh;
+        } catch (_) {
+          return Response.error();
+        }
       })
     );
   }
