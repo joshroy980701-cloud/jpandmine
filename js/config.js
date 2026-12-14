@@ -1,6 +1,6 @@
 window.JPMINE_CONFIG = {
   baseUrl: 'https://sites.google.com/view/jpandmine/',
-  fallbackLogo: './日麥商標.jpg',
+  fallbackLogo: './日麥商標.png',
   adminEmail: 'joshroy980701@gmail.com',
   firebaseConfig: {
     apiKey: "AIzaSyBVcBBOKPVCwb5X7TmebQkDnFDvi4lPgu0",
