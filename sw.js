@@ -1,19 +1,20 @@
-const CACHE_NAME = 'jpmine-shell-v42';
-const IMG_CACHE = 'jpmine-images-v42';
+const CACHE_NAME = 'jpmine-shell-v43';
+const IMG_CACHE = 'jpmine-images-v43';
 
 const SHELL_ASSETS = [
   './',
   './index.html',
-  './manifest.json?v=42',
-  './css/style.css?v=42',
-  './js/config.js?v=42',
-  './js/app.js?v=42',
+  './manifest.json?v=43',
+  './css/style.css?v=43',
+  './js/config.js?v=43',
+  './js/app.js?v=43',
   './日麥商標.png',
-  './data/slide-1.jpg?v=42',
-  './data/slide-2.jpg?v=42',
-  './data/slide-3.jpg?v=42',
-  './data/slide-4.jpg?v=42'
+  './data/slide-1.jpg?v=43',
+  './data/slide-2.jpg?v=43',
+  './data/slide-3.jpg?v=43',
+  './data/slide-4.jpg?v=43'
 ];
+
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
