@@ -8,15 +8,15 @@
   "orientation": "portrait-primary",
   "icons": [
     {
-      "src": "./日麥商標.jpg",
+      "src": "./日麥商標.png",
       "sizes": "192x192",
-      "type": "image/jpeg",
-      "purpose": "any"
+      "type": "image/png",
+      "purpose": "any maskable"
     },
     {
-      "src": "./日麥商標.jpg",
+      "src": "./日麥商標.png",
       "sizes": "512x512",
-      "type": "image/jpeg",
+      "type": "image/png",
       "purpose": "any maskable"
     }
   ]
