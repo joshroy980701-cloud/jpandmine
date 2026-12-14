@@ -96,7 +96,7 @@ body {
   height: 30px;
   border-radius: 50%;
   background: var(--primary);
-  color: #fff;
+  color: #ffffff;
   font-size: 0.72rem;
   place-items: center;
 }
@@ -326,7 +326,7 @@ body {
   border-radius: 0;
 }
 
-/* ==================== 雙 Google 日曆 ==================== */
+/* ==================== 原生互動月曆（v40） ==================== */
 .calendar-grid {
   display: grid;
   grid-template-columns: 1fr;
@@ -339,7 +339,7 @@ body {
 }
 
 .card-header {
-  margin-bottom: 8px;
+  margin-bottom: 10px;
 }
 
 .card-title {
@@ -354,38 +354,287 @@ body {
   color: var(--text-sub);
 }
 
-.legend-group {
+.lazy-frame {
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  background: transparent;
+}
+
+.jp-cal-widget {
+  contain: layout style;
+  background: linear-gradient(180deg, #fff9fb 0%, #ffffff 38%);
+  border: 1px solid rgba(194, 24, 91, 0.14);
+  border-radius: 18px;
+  padding: 14px 12px;
+  box-shadow: 0 8px 22px -10px rgba(136, 14, 79, 0.14);
+}
+
+.jp-cal-filter-bar {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid rgba(194, 24, 91, 0.08);
+  scrollbar-width: none;
+}
+
+.jp-cal-filter-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.jp-cal-tag-pill {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid #efd3df;
+  background: #fdf6f9;
+  color: #2b2226;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+
+.jp-cal-tag-pill:active {
+  transform: scale(0.97);
+}
+
+.jp-cal-tag-pill.active {
+  background: #ad1457;
+  border-color: #ad1457;
+  color: #ffffff;
+  box-shadow: 0 3px 10px -3px rgba(173, 20, 87, 0.45);
+}
+
+.jp-cal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   margin-bottom: 10px;
 }
 
-.legend-pill {
-  font-size: 0.75rem;
-  font-weight: 600;
-  padding: 4px 10px;
-  border-radius: var(--radius-pill);
-  background: var(--surface-tint);
-  color: var(--text-main);
-  border: 1px solid var(--border-soft);
+.jp-cal-month-title {
+  font-size: 15px;
+  font-weight: 800;
+  color: #880e4f;
+  letter-spacing: 0.4px;
+  font-variant-numeric: tabular-nums;
 }
 
-.iframe-wrapper {
-  position: relative;
-  width: 100%;
-  height: 360px;
-  border-radius: 16px;
-  overflow: hidden;
-  border: 1px solid var(--border-soft);
+.jp-cal-nav-group {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.jp-cal-nav-btn {
+  border: 1px solid rgba(173, 20, 87, 0.2);
+  background: #fff4f8;
+  color: #880e4f;
+  border-radius: var(--radius-pill);
+  padding: 4px 10px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.jp-cal-nav-btn:active {
+  background: #fce4ec;
+}
+
+.jp-cal-weekdays,
+.jp-cal-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  text-align: center;
+}
+
+.jp-cal-weekdays {
+  margin-bottom: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #9e6b82;
+}
+
+.jp-cal-weekdays span:first-child {
+  color: #d81b60;
+}
+
+.jp-cal-weekdays span:last-child {
+  color: #5c6bc0;
+}
+
+.jp-cal-day {
+  min-height: 38px;
+  border-radius: 11px;
+  border: 1px solid transparent;
+  background: #f9f6f8;
+  color: #2d2629;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 0;
+  cursor: pointer;
+}
+
+.jp-cal-day.is-empty {
+  background: transparent;
+  cursor: default;
+}
+
+.jp-cal-day.is-today {
+  border-color: #d81b60;
+  color: #ad1457;
+  background: #fff0f5;
+  font-weight: 800;
+}
+
+.jp-cal-day.has-event {
+  background: #fce7ef;
+  color: #880e4f;
+  font-weight: 800;
+}
+
+.jp-cal-day.is-selected {
+  background: #ad1457;
+  border-color: #ad1457;
+  color: #ffffff;
+  box-shadow: 0 4px 10px -3px rgba(173, 20, 87, 0.45);
+}
+
+.jp-cal-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2.5px;
+  margin-top: 2px;
+  height: 5px;
+}
+
+.jp-cal-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #d81b60;
+}
+
+.jp-cal-dot.cat-jpop {
+  background: #1e88e5;
+}
+
+.jp-cal-dot.cat-anime {
+  background: #f59e0b;
+}
+
+.jp-cal-dot.cat-seiyuu {
+  background: #8e24aa;
+}
+
+.jp-cal-day.is-selected .jp-cal-dot {
   background: #ffffff;
 }
 
-.iframe-wrapper iframe {
-  width: 100%;
-  height: 100%;
-  border: 0;
-  display: block;
+.jp-cal-events {
+  margin-top: 12px;
+  border-top: 1px dashed rgba(173, 20, 87, 0.18);
+  padding-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.jp-cal-events-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 700;
+  color: #6d3b52;
+}
+
+.jp-cal-event-item {
+  background: #fff9fb;
+  border: 1px solid rgba(173, 20, 87, 0.1);
+  border-left: 3.5px solid #d81b60;
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+
+.jp-cal-event-item.cat-jpop {
+  border-left-color: #1e88e5;
+}
+
+.jp-cal-event-item.cat-anime {
+  border-left-color: #f59e0b;
+}
+
+.jp-cal-event-item.cat-seiyuu {
+  border-left-color: #8e24aa;
+}
+
+.jp-cal-event-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 3px;
+}
+
+.jp-cal-event-date {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #ad1457;
+  font-variant-numeric: tabular-nums;
+}
+
+.jp-cal-item-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid #efd3df;
+  background: #ffffff;
+  color: #333333;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.jp-cal-event-title {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #222222;
+  line-height: 1.4;
+}
+
+.jp-cal-event-desc {
+  font-size: 12px;
+  color: #555555;
+  margin-top: 2px;
+  line-height: 1.4;
+}
+
+.jp-cal-empty-msg {
+  font-size: 12px;
+  color: #887780;
+  text-align: center;
+  padding: 10px 4px;
 }
 
 /* ==================== 首頁膠囊操作與社群按鈕 ==================== */
@@ -433,8 +682,6 @@ body {
 .pill-icon-img {
   width: 26px;
   height: 26px;
-  max-width: 26px;
-  max-height: 26px;
   border-radius: 50%;
   object-fit: cover;
   display: block;
@@ -732,6 +979,54 @@ body {
   font-size: 0.84rem;
 }
 
+/* ==================== 底部懸浮導覽列 ==================== */
+.bottom-nav {
+  position: fixed;
+  left: 50%;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 95;
+  width: min(420px, calc(100% - 28px));
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  padding: 6px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: var(--shadow-float);
+  border: 1px solid var(--border-soft);
+}
+
+.nav-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 7px 6px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-sub);
+  font-family: inherit;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.nav-item.active {
+  background: var(--primary);
+  color: #ffffff;
+}
+
+.nav-icon {
+  width: 20px;
+  height: 20px;
+}
+
 /* ==================== 管理員彈窗與全站編輯器 ==================== */
 .modal-backdrop {
   position: fixed;
@@ -748,27 +1043,28 @@ body {
 
 .modal-card {
   width: 100%;
-  max-width: 560px;
+  max-width: 440px;
+  max-height: 90vh;
   background: var(--surface);
-  border-radius: 24px;
-  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.28);
-  overflow: hidden;
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-float);
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
 
-.editor-modal-card {
-  max-height: 88vh;
+.modal-card.editor-modal {
+  max-width: 680px;
 }
 
 .modal-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
   padding: 14px 16px;
-  background: var(--surface-tint);
   border-bottom: 1px solid var(--border-soft);
+  background: var(--surface-tint);
 }
 
 .modal-title {
@@ -777,113 +1073,124 @@ body {
   color: var(--text-main);
 }
 
-.modal-sub-account {
-  margin: 2px 0 0;
-  font-size: 0.74rem;
-  color: var(--primary);
-  font-weight: 700;
-}
-
 .modal-close-btn {
   width: 32px;
   height: 32px;
   background: #ffffff;
-  color: var(--text-main);
-  font-size: 0.9rem;
+  color: var(--text-sub);
   border: 1px solid var(--border-soft);
+  font-size: 1rem;
 }
 
 .modal-body {
-  padding: 16px;
-}
-
-.editor-scroll-body {
+  padding: 14px 16px;
   overflow-y: auto;
-  flex: 1;
-  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
-.modal-desc {
-  margin: 0 0 12px;
-  font-size: 0.86rem;
-  line-height: 1.5;
-  color: var(--text-sub);
-}
-
-.status-banner {
-  margin-top: 12px;
-  padding: 10px 12px;
-  border-radius: 14px;
-  background: #fff0f6;
-  border: 1px solid var(--border-soft);
-  color: var(--primary-dark);
-  font-size: 0.82rem;
-  line-height: 1.5;
+.modal-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border-soft);
+  background: var(--surface-tint);
 }
 
 .admin-tabs {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  display: flex;
   gap: 6px;
-  padding: 10px 12px;
-  background: #ffffff;
+  overflow-x: auto;
+  padding: 10px 16px 0;
   border-bottom: 1px solid var(--border-soft);
+  scrollbar-width: none;
+}
+
+.admin-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .admin-tab {
-  padding: 7px 6px;
-  font-size: 0.76rem;
-  background: var(--surface-tint);
+  flex: 0 0 auto;
+  padding: 7px 13px;
+  border: none;
+  border-radius: 12px 12px 0 0;
+  background: transparent;
   color: var(--text-sub);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 .admin-tab.active {
-  background: var(--primary);
-  color: #ffffff;
+  background: var(--bg-pink-soft);
+  color: var(--primary-dark);
 }
 
 .admin-pane {
   display: none;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .admin-pane.active {
-  display: block;
+  display: flex;
 }
 
 .admin-toolbar-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
-  margin-bottom: 12px;
 }
 
 .admin-item-card {
   background: var(--surface-tint);
   border: 1px solid var(--border-soft);
-  border-radius: 18px;
+  border-radius: 16px;
   padding: 12px;
-  margin-bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .admin-item-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 8px;
+  gap: 8px;
 }
 
 .admin-card-heading {
-  margin: 0 0 8px;
-  font-size: 0.9rem;
+  font-size: 0.86rem;
   color: var(--primary-dark);
 }
 
-.admin-hint-text {
-  margin: 0 0 10px;
-  font-size: 0.78rem;
-  line-height: 1.45;
-  color: var(--text-sub);
+.admin-img-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.admin-preview-img {
+  width: 72px;
+  height: 48px;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid var(--border-soft);
+  background: #ffffff;
+}
+
+.admin-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
 }
 
 .admin-label {
@@ -892,12 +1199,12 @@ body {
   gap: 4px;
   font-size: 0.78rem;
   font-weight: 700;
-  color: var(--text-main);
-  margin-bottom: 8px;
+  color: var(--text-sub);
 }
 
 .admin-input,
-.admin-textarea {
+.admin-textarea,
+.admin-select {
   width: 100%;
   padding: 8px 11px;
   border-radius: 12px;
@@ -905,39 +1212,18 @@ body {
   background: #ffffff;
   color: var(--text-main);
   font-family: inherit;
-  font-size: 0.84rem;
+  font-size: 0.85rem;
 }
 
 .admin-textarea {
-  min-height: 62px;
+  min-height: 68px;
   resize: vertical;
 }
 
-.admin-grid-2 {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-
-.admin-img-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 8px;
-}
-
-.admin-preview-img {
-  width: 84px;
-  height: 54px;
-  border-radius: 10px;
-  object-fit: contain;
-  background: #ffffff;
-  border: 1px solid var(--border-soft);
-  flex-shrink: 0;
-}
-
-.admin-upload-btn {
-  padding: 7px 12px;
+.admin-upload-btn,
+.admin-pull-btn,
+.admin-export-btn {
+  padding: 6px 12px;
   background: #ffffff;
   color: var(--primary);
   border: 1px solid var(--border-soft);
@@ -945,1827 +1231,64 @@ body {
 }
 
 .admin-del-btn {
-  padding: 4px 10px;
-  background: #ffe3f1;
-  color: #b32668;
-  font-size: 0.74rem;
-}
-
-.modal-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 12px 16px;
-  background: var(--surface-tint);
-  border-top: 1px solid var(--border-soft);
-}
-
-.save-status-text {
-  font-size: 0.76rem;
-  color: var(--primary-dark);
-  font-weight: 700;
-}
-
-/* ==================== 底部懸浮膠囊導覽列 ==================== */
-.bottom-nav {
-  position: fixed;
-  left: 50%;
-  bottom: calc(12px + env(safe-area-inset-bottom));
-  transform: translateX(-50%);
-  width: min(420px, calc(100% - 28px));
-  background: rgba(255, 255, 255, 0.96);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  padding: 6px;
-  border-radius: var(--radius-pill);
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
-  box-shadow: var(--shadow-float);
-  z-index: 100;
-}
-
-.nav-item {
-  flex-direction: column;
-  gap: 2px;
-  padding: 7px 6px;
-  background: transparent;
-  color: var(--text-sub);
+  padding: 5px 11px;
+  background: #ffe5ec;
+  color: #c9184a;
   font-size: 0.76rem;
 }
 
-.nav-item.active {
+.admin-save-btn,
+.admin-submit-btn {
+  padding: 9px 16px;
   background: var(--primary);
   color: #ffffff;
+  font-size: 0.84rem;
 }
 
-.nav-icon {
-  width: 20px;
-  height: 20px;
+.admin-logout-btn {
+  padding: 8px 13px;
+  background: #2a1822;
+  color: #ffd166;
+  font-size: 0.78rem;
 }
 
-/* ==================== 平板與電腦版自適應 ==================== */
-@media (min-width: 768px) {
-  .calendar-grid,
-  .sites-news-grid,
-  .king-showcase-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
-/* ==========================================================================
-   日麥共同娛樂 v28 — 高質感日系毛玻璃與微互動升級層
-   ========================================================================== */
-@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
-
-:root {
-  --jp-bg-grad: linear-gradient(155deg, #ff85b4 0%, #ff68a1 48%, #f25592 100%);
-  --jp-primary: #c2185b;
-  --jp-primary-grad: linear-gradient(135deg, #d81b60 0%, #ad1457 100%);
-  --jp-surface: rgba(255, 255, 255, 0.92);
-  --jp-surface-soft: rgba(255, 255, 255, 0.78);
-  --jp-text-main: #231820;
-  --jp-text-sub: #5f4b56;
-  --jp-border-glass: rgba(255, 255, 255, 0.92);
-  --jp-shadow-card:
-    0 10px 26px -8px rgba(145, 16, 76, 0.16),
-    0 2px 6px -1px rgba(145, 16, 76, 0.06),
-    inset 0 1px 0 rgba(255, 255, 255, 0.95);
-  --jp-shadow-float:
-    0 14px 34px -6px rgba(136, 14, 79, 0.28),
-    inset 0 1px 0 rgba(255, 255, 255, 0.95);
-  --jp-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
-  --jp-ease: cubic-bezier(0.22, 1, 0.36, 1);
+.admin-status-msg {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--primary-dark);
+  margin: 0;
 }
 
-html, body {
-  font-family: 'Plus Jakarta Sans', 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  color: var(--jp-text-main);
-  background: var(--jp-bg-grad) fixed !important;
-  letter-spacing: 0.01em;
-}
-
-body {
-  padding-bottom: calc(96px + env(safe-area-inset-bottom)) !important;
-}
-
-/* 全域按鈕觸覺按壓回饋 */
-.pill-btn,
-.nav-item,
-.sub-tab,
-.month-chip,
-.carousel-dot {
-  transition:
-    transform 0.22s var(--jp-spring),
-    box-shadow 0.22s var(--jp-ease),
-    background-color 0.2s ease,
-    color 0.2s ease !important;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.pill-btn:active,
-.nav-item:active,
-.sub-tab:active,
-.month-chip:active {
-  transform: scale(0.95) !important;
-}
-
-/* 頂部懸浮列與管理員按鈕質感 */
-header, .app-header, .top-bar {
-  backdrop-filter: blur(16px) saturate(160%);
-  -webkit-backdrop-filter: blur(16px) saturate(160%);
-}
-
-#adminTriggerBtn {
-  background: linear-gradient(135deg, #2b2129 0%, #181116 100%) !important;
-  color: #ffe082 !important;
-  border: 1px solid rgba(255, 224, 130, 0.35) !important;
-  box-shadow: 0 6px 16px -4px rgba(24, 17, 22, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
-  font-weight: 700 !important;
-}
-
-#headerStatusBadge {
-  background: var(--jp-surface) !important;
-  color: var(--jp-primary) !important;
-  font-weight: 800 !important;
-  border: 1px solid var(--jp-border-glass) !important;
-  box-shadow: 0 6px 16px -4px rgba(145, 16, 76, 0.16) !important;
-}
-
-/* 分類頁籤（動漫 / J-POP / 關於日麥） */
-.sub-tab {
-  background: var(--jp-surface-soft) !important;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.8) !important;
-  color: var(--jp-text-sub) !important;
-  font-weight: 700 !important;
-  box-shadow: 0 4px 12px -4px rgba(145, 16, 76, 0.12) !important;
-}
-
-.sub-tab.active {
-  background: #ffffff !important;
-  color: var(--jp-primary) !important;
-  font-weight: 800 !important;
-  box-shadow: var(--jp-shadow-card) !important;
-  transform: translateY(-1px);
-}
-
-/* 修正標題防斷行與工具列對齊 */
-#newsCurrentLabel {
-  font-size: clamp(16px, 4.2vw, 20px) !important;
-  font-weight: 800 !important;
-  letter-spacing: -0.02em;
-  line-height: 1.3;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-#newsExternalOpen,
-#kingExternalOpen {
-  background: var(--jp-primary-grad) !important;
-  color: #ffffff !important;
-  font-weight: 700 !important;
-  border: none !important;
-  box-shadow: 0 6px 16px -4px rgba(194, 24, 91, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.25) !important;
-}
-
-#newsRefreshBtn,
-#kingRefreshBtn {
-  background: #ffffff !important;
-  color: var(--jp-primary) !important;
-  border: 1px solid rgba(194, 24, 91, 0.15) !important;
-  box-shadow: 0 4px 12px -3px rgba(145, 16, 76, 0.14) !important;
-}
-
-/* 月份篩選橫向列：平滑滾動 + 右側邊緣淡出提示 */
-#newsMonthBar {
-  display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  padding: 4px 20px 8px 2px;
-  scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
-  -webkit-mask-image: linear-gradient(to right, #000 88%, transparent 100%);
-  mask-image: linear-gradient(to right, #000 88%, transparent 100%);
-}
-
-#newsMonthBar::-webkit-scrollbar {
-  display: none;
-}
-
-.month-chip {
-  flex: 0 0 auto;
-  background: rgba(255, 255, 255, 0.85) !important;
-  color: var(--jp-text-sub) !important;
-  border: 1px solid rgba(255, 255, 255, 0.95) !important;
-  font-weight: 700 !important;
-  font-size: 13px !important;
-  padding: 7px 14px !important;
-  box-shadow: 0 3px 10px -3px rgba(145, 16, 76, 0.12) !important;
-}
-
-.month-chip.active {
-  background: var(--jp-primary-grad) !important;
-  color: #ffffff !important;
-  border-color: transparent !important;
-  box-shadow: 0 6px 16px -4px rgba(194, 24, 91, 0.42) !important;
-}
-
-/* 月份標題橫條 */
-.month-section-header {
-  background: var(--jp-surface) !important;
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1px solid var(--jp-border-glass) !important;
-  border-radius: 16px !important;
-  padding: 10px 14px !important;
-  box-shadow: 0 4px 14px -4px rgba(145, 16, 76, 0.12), inset 0 1px 0 #ffffff !important;
-}
-
-.month-section-title {
-  color: var(--jp-primary) !important;
-  font-weight: 800 !important;
-  font-size: 14.5px !important;
-}
-
-.month-section-count {
-  font-variant-numeric: tabular-nums;
-  font-weight: 700 !important;
-  font-size: 12px !important;
-  color: var(--jp-text-sub) !important;
-  background: rgba(194, 24, 91, 0.08);
-  padding: 3px 9px;
-  border-radius: 999px;
-}
-
-/* 新聞卡片與人氣王卡片：瀑布流進場 + 精修光影 */
-@keyframes jpCardReveal {
-  from {
-    opacity: 0;
-    transform: translateY(12px) scale(0.985);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-.news-media-card,
-.king-award-card {
-  background: var(--jp-surface) !important;
-  border: 1px solid var(--jp-border-glass) !important;
-  border-radius: 22px !important;
-  overflow: hidden;
-  box-shadow: var(--jp-shadow-card) !important;
-  animation: jpCardReveal 0.42s var(--jp-ease) backwards;
-  animation-delay: calc(var(--stagger-idx, 0) * 42ms);
-  transition: transform 0.25s var(--jp-ease), box-shadow 0.25s var(--jp-ease) !important;
-}
-
-.news-media-card:hover,
-.king-award-card:hover {
-  transform: translateY(-2px);
-  box-shadow:
-    0 16px 32px -10px rgba(145, 16, 76, 0.22),
-    inset 0 1px 0 #ffffff !important;
-}
-
-/* 純文字新聞卡片左側加入精緻莓果識別條 */
-.news-media-card:not(:has(.news-media-thumb)) .news-media-body {
-  position: relative;
-  padding-left: 20px !important;
-}
-
-.news-media-card:not(:has(.news-media-thumb)) .news-media-body::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 16px;
-  bottom: 16px;
-  width: 3.5px;
-  border-radius: 4px;
-  background: linear-gradient(180deg, #ff68a1 0%, #c2185b 100%);
-}
-
-/* 圖片容器比例與柔和縮放 */
-.news-media-thumb,
-.king-award-thumb {
-  position: relative;
-  overflow: hidden;
-  background: #fdf2f6;
-  border-bottom: 1px solid rgba(194, 24, 91, 0.08);
-}
-
-.news-media-thumb img,
-.king-award-thumb img {
-  width: 100%;
-  display: block;
-  object-fit: cover;
-  transition: transform 0.45s var(--jp-ease);
-}
-
-.news-media-card:hover .news-media-thumb img,
-.king-award-card:hover .king-award-thumb img {
-  transform: scale(1.03);
-}
-
-.news-media-title,
-.king-winner-title {
-  color: var(--jp-text-main) !important;
-  font-weight: 800 !important;
-  font-size: 16px !important;
-  line-height: 1.48 !important;
-  letter-spacing: -0.01em;
-}
-
-.news-media-text,
-.king-winner-desc {
-  color: var(--jp-text-sub) !important;
-  font-size: 13.5px !important;
-  line-height: 1.62 !important;
-}
-
-/* 「查看文章來源 ↗」精緻膠囊按鈕 */
-.news-media-link {
-  display: inline-flex !important;
-  align-items: center;
-  gap: 4px;
-  background: rgba(194, 24, 91, 0.07) !important;
-  color: var(--jp-primary) !important;
-  border: 1px solid rgba(194, 24, 91, 0.16) !important;
-  font-weight: 700 !important;
-  font-size: 12.5px !important;
-  padding: 6px 13px !important;
-  margin-top: 6px;
-}
-
-.news-media-link:hover {
-  background: rgba(194, 24, 91, 0.13) !important;
-}
-
-/* 人氣王徽章與得獎名單卡片 */
-.king-badge.edition {
-  background: linear-gradient(135deg, #fff8e1 0%, #ffecb3 100%) !important;
-  color: #8d5b00 !important;
-  border: 1px solid rgba(255, 193, 7, 0.45) !important;
-  font-weight: 800 !important;
-}
-
-.king-badge.type {
-  background: rgba(194, 24, 91, 0.1) !important;
-  color: var(--jp-primary) !important;
-  font-weight: 700 !important;
-}
-
-/* 首頁輪播標題框毛玻璃層次 */
-.carousel-caption-box {
-  background: linear-gradient(180deg, rgba(28, 16, 24, 0.05) 0%, rgba(28, 16, 24, 0.82) 100%) !important;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-}
-
-/* 底部懸浮導覽列（Floating Glass Dock） */
-nav, .bottom-nav, .floating-nav {
-  background: rgba(255, 255, 255, 0.9) !important;
-  backdrop-filter: blur(22px) saturate(180%) !important;
-  -webkit-backdrop-filter: blur(22px) saturate(180%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.96) !important;
-  box-shadow: var(--jp-shadow-float) !important;
-}
-
-.nav-item.active {
-  background: var(--jp-primary-grad) !important;
-  color: #ffffff !important;
-  box-shadow: 0 6px 16px -4px rgba(194, 24, 91, 0.48) !important;
-}
-
-/* Shimmer 流動骨架屏 */
-@keyframes jpShimmer {
-  0% { background-position: -200% 0; }
-  100% { background-position: 200% 0; }
-}
-
-.skeleton-loader {
-  background: linear-gradient(
-    90deg,
-    rgba(255, 255, 255, 0.75) 25%,
-    rgba(255, 255, 255, 0.98) 50%,
-    rgba(255, 255, 255, 0.75) 75%
-  ) !important;
-  background-size: 200% 100% !important;
-  animation: jpShimmer 1.6s infinite linear !important;
-  border-radius: 20px !important;
-  border: 1px solid rgba(255, 255, 255, 0.9) !important;
-}
-
-/* 管理員彈窗與輸入框精修 */
-.admin-item-card {
-  background: #ffffff !important;
-  border: 1px solid rgba(194, 24, 91, 0.12) !important;
-  border-radius: 18px !important;
-  box-shadow: 0 6px 18px -6px rgba(145, 16, 76, 0.1) !important;
-}
-
-.admin-input,
-.admin-textarea {
-  border-radius: 12px !important;
-  border: 1.5px solid #e6d5dc !important;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease !important;
-}
-
-.admin-input:focus,
-.admin-textarea:focus {
-  outline: none !important;
-  border-color: var(--jp-primary) !important;
-  box-shadow: 0 0 0 3.5px rgba(194, 24, 91, 0.14) !important;
-}
-
-/* 懸浮 Toast 通知膠囊 */
+/* ==================== 懸浮提示訊息 ==================== */
 .jp-toast {
   position: fixed;
-  top: calc(16px + env(safe-area-inset-top));
   left: 50%;
-  transform: translate(-50%, -24px) scale(0.95);
-  z-index: 99999;
-  background: rgba(31, 20, 27, 0.92);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  bottom: calc(82px + env(safe-area-inset-bottom));
+  transform: translateX(-50%) translateY(12px);
+  z-index: 300;
+  padding: 9px 16px;
+  border-radius: var(--radius-pill);
+  background: rgba(42, 24, 34, 0.92);
   color: #ffffff;
-  font-size: 13.5px;
+  font-size: 0.82rem;
   font-weight: 700;
-  padding: 10px 18px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  box-shadow: 0 12px 28px -6px rgba(0, 0, 0, 0.35);
+  box-shadow: var(--shadow-float);
   opacity: 0;
   pointer-events: none;
-  max-width: min(92vw, 420px);
-  text-align: center;
-  transition: opacity 0.25s ease, transform 0.3s var(--jp-spring);
+  transition: opacity 0.2s ease, transform 0.2s ease;
 }
 
 .jp-toast.show {
   opacity: 1;
-  transform: translate(-50%, 0) scale(1);
-}
-/* ==========================================================================
-   日麥共同娛樂 v29 — 首頁輪播比例、快捷按鈕與 Google 日曆卡片質感精修
-   ========================================================================== */
-
-/* 1. 首頁整體區塊垂直韻律 */
-#view-home {
-  display: flex;
-  flex-direction: column;
-  gap: 18px !important;
-  padding-top: 6px;
-}
-
-#view-home > section,
-#view-home > div {
-  margin-top: 0 !important;
-  margin-bottom: 0 !important;
-}
-
-/* 2. 首頁輪播圖容器高度與視覺比例鎖定 */
-#carouselViewport {
-  position: relative;
-  width: 100%;
-  aspect-ratio: 16 / 10;
-  height: clamp(210px, 52vw, 340px) !important;
-  max-height: 360px !important;
-  border-radius: 24px !important;
-  overflow: hidden;
-  border: 1.5px solid rgba(255, 255, 255, 0.94) !important;
-  box-shadow:
-    0 14px 32px -8px rgba(136, 14, 79, 0.26),
-    inset 0 1px 0 rgba(255, 255, 255, 0.95) !important;
-  background: #231820;
-}
-
-#carouselTrack,
-.carousel-slide {
-  height: 100% !important;
-}
-
-.carousel-slide img {
-  width: 100% !important;
-  height: 100% !important;
-  object-fit: cover !important;
-  object-position: center;
-  display: block;
-}
-
-.carousel-slide img.is-fallback-logo {
-  object-fit: contain !important;
-  padding: 28px;
-  background: linear-gradient(145deg, #fff5f9 0%, #ffe3ee 100%);
-}
-
-/* 輪播底部文字漸層遮罩與排印 */
-.carousel-caption-box {
-  padding: 28px 16px 14px !important;
-  background: linear-gradient(
-    180deg,
-    rgba(22, 12, 18, 0) 0%,
-    rgba(22, 12, 18, 0.58) 38%,
-    rgba(22, 12, 18, 0.9) 100%
-  ) !important;
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
-}
-
-#captionTag {
-  display: inline-block;
-  font-size: 11px !important;
-  font-weight: 800 !important;
-  letter-spacing: 0.04em;
-  padding: 3px 10px !important;
-  border-radius: 999px !important;
-  background: linear-gradient(135deg, #ff5c97 0%, #c2185b 100%) !important;
-  color: #ffffff !important;
-  box-shadow: 0 3px 10px rgba(194, 24, 91, 0.45);
-  margin-bottom: 5px !important;
-}
-
-#captionTitle {
-  font-size: clamp(15px, 4vw, 18px) !important;
-  font-weight: 800 !important;
-  line-height: 1.35 !important;
-  color: #ffffff !important;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
-  margin: 0 0 3px !important;
-}
-
-#captionDesc {
-  font-size: 12.5px !important;
-  line-height: 1.45 !important;
-  color: rgba(255, 255, 255, 0.86) !important;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  margin: 0 !important;
-}
-
-/* 輪播左右切換微玻璃圓鈕與指示點 */
-#carouselPrev,
-#carouselNext {
-  width: 34px !important;
-  height: 34px !important;
-  border-radius: 50% !important;
-  background: rgba(255, 255, 255, 0.24) !important;
-  backdrop-filter: blur(10px) saturate(160%);
-  -webkit-backdrop-filter: blur(10px) saturate(160%);
-  border: 1px solid rgba(255, 255, 255, 0.55) !important;
-  color: #ffffff !important;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
-  top: 42% !important;
-}
-
-#carouselDots {
-  gap: 6px !important;
-  margin-top: 8px !important;
-}
-
-.carousel-dot {
-  height: 6px !important;
-  border-radius: 999px !important;
-  background: rgba(255, 255, 255, 0.55) !important;
-}
-
-.carousel-dot.active {
-  width: 20px !important;
-  background: #ffffff !important;
-  box-shadow: 0 2px 6px rgba(145, 16, 76, 0.35);
-}
-
-/* 3. 首頁快捷按鈕群組（表單區 / 官方原網頁 / IG / Threads） */
-#view-home .quick-actions,
-#view-home .quick-links-grid,
-#view-home .social-links-row,
-#view-home .action-grid {
-  display: grid !important;
-  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-  gap: 10px !important;
-}
-
-#btnFormLink,
-#btnSiteLink,
-#btnInstagram,
-#btnThreads,
-#view-home .quick-btn {
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  gap: 8px !important;
-  min-height: 48px !important;
-  padding: 10px 14px !important;
-  border-radius: 16px !important;
-  background: rgba(255, 255, 255, 0.94) !important;
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(255, 255, 255, 0.98) !important;
-  color: var(--jp-text-main) !important;
-  font-size: 13.5px !important;
-  font-weight: 800 !important;
-  letter-spacing: 0.01em;
-  text-decoration: none !important;
-  box-shadow:
-    0 6px 16px -5px rgba(145, 16, 76, 0.16),
-    inset 0 1px 0 #ffffff !important;
-}
-
-#btnFormLink img,
-#btnSiteLink img,
-#btnInstagram img,
-#btnThreads img,
-#view-home .quick-btn img {
-  width: 20px !important;
-  height: 20px !important;
-  object-fit: contain !important;
-  border-radius: 5px;
-  flex-shrink: 0;
-}
-
-/* 各快捷按鈕專屬微光辨識 */
-#btnFormLink {
-  background: linear-gradient(135deg, #ffffff 0%, #fff0f6 100%) !important;
-  color: #ad1457 !important;
-  border-color: rgba(216, 27, 96, 0.22) !important;
-}
-
-#btnSiteLink {
-  background: linear-gradient(135deg, #ffffff 0%, #f5f7ff 100%) !important;
-  color: #283593 !important;
-  border-color: rgba(63, 81, 181, 0.18) !important;
-}
-
-#btnInstagram {
-  background: linear-gradient(135deg, #ffffff 0%, #fff3f8 100%) !important;
-  color: #b81d65 !important;
-  border-color: rgba(225, 48, 108, 0.22) !important;
-}
-
-#btnThreads {
-  background: linear-gradient(135deg, #ffffff 0%, #f4f4f6 100%) !important;
-  color: #18181b !important;
-  border-color: rgba(24, 24, 27, 0.14) !important;
-}
-
-#btnFormLink:active,
-#btnSiteLink:active,
-#btnInstagram:active,
-#btnThreads:active {
-  transform: scale(0.96) !important;
-}
-
-/* 4. Google 日曆卡片容器與內部 iframe 質感升級 */
-#view-home .calendar-card,
-#view-home .section-card:has(.lazy-frame),
-#view-home section:has(.lazy-frame),
-#view-home div:has(> .lazy-frame) {
-  background: rgba(255, 255, 255, 0.92) !important;
-  backdrop-filter: blur(18px) saturate(160%) !important;
-  -webkit-backdrop-filter: blur(18px) saturate(160%) !important;
-  border: 1.5px solid rgba(255, 255, 255, 0.96) !important;
-  border-radius: 24px !important;
-  padding: 16px 14px 14px !important;
-  box-shadow:
-    0 12px 28px -8px rgba(145, 16, 76, 0.18),
-    0 2px 6px -1px rgba(145, 16, 76, 0.06),
-    inset 0 1px 0 #ffffff !important;
-}
-
-/* 日曆卡片標題列呼吸感間距 */
-#view-home .calendar-card h2,
-#view-home .calendar-card h3,
-#view-home section:has(.lazy-frame) > h2,
-#view-home section:has(.lazy-frame) > h3,
-#view-home div:has(> .lazy-frame) > h2,
-#view-home div:has(> .lazy-frame) > h3 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 16px !important;
-  font-weight: 800 !important;
-  color: var(--jp-text-main) !important;
-  margin: 0 2px 12px !important;
-  padding-bottom: 10px !important;
-  border-bottom: 1px solid rgba(194, 24, 91, 0.1) !important;
-  letter-spacing: -0.01em;
-}
-
-/* 日曆嵌入視窗動態高度與圓角裁切 */
-.lazy-frame {
-  position: relative;
-  width: 100% !important;
-  height: clamp(360px, 62dvh, 480px) !important;
-  border-radius: 16px !important;
-  overflow: hidden !important;
-  background: #ffffff !important;
-  border: 1px solid rgba(194, 24, 91, 0.12) !important;
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.04);
-}
-
-@keyframes jpIframeFadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-.lazy-frame iframe {
-  width: 100% !important;
-  height: 100% !important;
-  border: 0 !important;
-  display: block;
-  background: #ffffff;
-  animation: jpIframeFadeIn 0.35s ease;
-}
-
-.lazy-frame .skeleton-loader {
-  position: absolute;
-  inset: 0;
-  border-radius: 16px !important;
-  border: none !important;
-}
-/* ==========================================================================
-   日麥共同娛樂 v30 — 首頁 4 顆精簡膠囊單排排列（Google 日曆提早露臉）
-   ========================================================================== */
-
-/* 收緊首頁區塊垂直間距，讓日曆卡片更早進入首屏視野 */
-#view-home {
-  gap: 12px !important;
-  padding-top: 4px !important;
-}
-
-/* 4 顆快捷按鈕改為單排 4 欄等寬網格 */
-#view-home .quick-actions,
-#view-home .quick-links-grid,
-#view-home .social-links-row,
-#view-home .action-grid {
-  display: grid !important;
-  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
-  gap: 6px !important;
-}
-
-/* 若按鈕外層有子群組容器，自動打平為同一排 */
-#view-home .quick-actions > div:has(a),
-#view-home .quick-links-grid > div:has(a) {
-  display: contents !important;
-}
-
-/* 精簡全圓角膠囊造型（高度 38px，防換行與溢出） */
-#btnFormLink,
-#btnSiteLink,
-#btnInstagram,
-#btnThreads,
-#view-home .quick-btn {
-  min-height: 38px !important;
-  height: 38px !important;
-  padding: 0 6px !important;
-  gap: 4px !important;
-  border-radius: 999px !important;
-  font-size: clamp(11px, 2.85vw, 12.5px) !important;
-  font-weight: 800 !important;
-  letter-spacing: -0.01em !important;
-  white-space: nowrap !important;
-  overflow: hidden !important;
-  text-overflow: ellipsis !important;
-  box-shadow:
-    0 4px 12px -4px rgba(145, 16, 76, 0.18),
-    inset 0 1px 0 #ffffff !important;
-}
-
-/* 縮小膠囊內圖示比例以維持視覺平衡 */
-#btnFormLink img,
-#btnSiteLink img,
-#btnInstagram img,
-#btnThreads img,
-#view-home .quick-btn img {
-  width: 15px !important;
-  height: 15px !important;
-  border-radius: 4px !important;
-}
-
-/* 同步微調日曆卡片內距，讓首屏露出更多日曆行程 */
-#view-home .calendar-card,
-#view-home .section-card:has(.lazy-frame),
-#view-home section:has(.lazy-frame),
-#view-home div:has(> .lazy-frame) {
-  padding: 14px 12px 12px !important;
-}
-/* ==========================================================================
-   日麥共同娛樂 v31 — 修復分頁重疊、日曆遮罩與 4 顆按鈕單排對齊
-   ========================================================================== */
-
-/* 1. 嚴格控制分頁顯示：未啟用的分頁強制隱藏，徹底解決首頁與新聞頁重疊 */
-.page-view:not(.active),
-#view-home:not(.active),
-#view-news:not(.active),
-#view-king:not(.active) {
-  display: none !important;
-}
-
-/* 2. 首頁啟用時採用 4 欄網格：一般區塊佔滿整行，4 顆快捷按鈕自動並排成 1 列 */
-#view-home.active {
-  display: grid !important;
-  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
-  gap: 12px 6px !important;
-  padding-top: 4px !important;
-}
-
-#view-home.active > * {
-  grid-column: 1 / -1 !important;
-  min-width: 0;
-}
-
-/* 情況 A：若 4 顆按鈕都在同一個外層容器中 */
-#view-home.active div:has(> #btnFormLink):has(> #btnInstagram),
-#view-home.active section:has(> #btnFormLink):has(> #btnInstagram) {
-  grid-column: 1 / -1 !important;
-  display: grid !important;
-  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
-  gap: 6px !important;
-}
-
-/* 情況 B：若 4 顆按鈕分為上下兩個容器（各 2 顆），強制左右各佔 2 欄並排成同一列 */
-#view-home.active > div:has(> #btnFormLink):not(:has(> #btnInstagram)),
-#view-home.active > div:has(> #btnInstagram):not(:has(> #btnFormLink)) {
-  grid-column: span 2 !important;
-  display: grid !important;
-  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-  gap: 6px !important;
-}
-
-/* 情況 C：若按鈕外層還有共同父層包住兩個子容器 */
-#view-home.active > div:has(> div > #btnFormLink):has(> div > #btnInstagram) {
-  grid-column: 1 / -1 !important;
-  display: grid !important;
-  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
-  gap: 6px !important;
-}
-
-#view-home.active > div:has(> div > #btnFormLink):has(> div > #btnInstagram) > div {
-  display: contents !important;
-}
-
-/* 3. 精簡膠囊按鈕尺寸與圖示防破圖 */
-#btnFormLink,
-#btnSiteLink,
-#btnInstagram,
-#btnThreads {
-  min-height: 36px !important;
-  height: 36px !important;
-  padding: 0 5px !important;
-  gap: 3px !important;
-  border-radius: 999px !important;
-  font-size: clamp(10.5px, 2.6vw, 12px) !important;
-  font-weight: 800 !important;
-  white-space: nowrap !important;
-  overflow: hidden !important;
-  text-overflow: ellipsis !important;
-}
-
-#btnFormLink img,
-#btnSiteLink img,
-#btnInstagram img,
-#btnThreads img,
-#btnInstagram svg,
-#btnThreads svg {
-  width: 14px !important;
-  height: 14px !important;
-  min-width: 14px !important;
-  object-fit: contain !important;
-  flex-shrink: 0 !important;
-}
-
-/* 4. 確保已載入的 Google 日曆不被載入遮罩擋住 */
-.lazy-frame[data-loaded="1"] iframe {
-  position: relative;
-  z-index: 2;
-}
-/* ==========================================================================
-   日麥共同娛樂 v32 — 輪播圖片 100% 完整顯示（不裁切＋自適應比例＋柔焦補邊）
-   ========================================================================== */
-
-/* 1. 輪播外框改為依圖片實際比例平滑自適應，解除固定 16:10 強制裁切 */
-#carouselViewport {
-  aspect-ratio: var(--carousel-ar, 4 / 3) !important;
-  height: auto !important;
-  min-height: 200px !important;
-  max-height: 460px !important;
-  background: linear-gradient(145deg, #fff5f9 0%, #ffe3ee 100%) !important;
-  transition: aspect-ratio 0.35s var(--jp-ease), height 0.35s var(--jp-ease);
-}
-
-/* 2. 單張輪播容器與同色系柔焦背景層（消除黑邊） */
-.carousel-slide {
-  position: relative;
-  overflow: hidden;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: linear-gradient(145deg, #fff5f9 0%, #ffe3ee 100%);
-}
-
-.carousel-slide::before {
-  content: '';
-  position: absolute;
-  inset: -16px;
-  background-image: var(--slide-bg);
-  background-size: cover;
-  background-position: center;
-  filter: blur(22px) saturate(135%) brightness(0.98);
-  transform: scale(1.12);
-  opacity: 0.42;
-  pointer-events: none;
-  z-index: 0;
-}
-
-/* 3. 輪播圖片強制完整顯示（object-fit: contain），絕不裁切任何文字 */
-.carousel-slide img {
-  position: relative;
-  z-index: 1;
-  width: 100% !important;
-  height: 100% !important;
-  object-fit: contain !important;
-  object-position: center !important;
-}
-
-/* 4. 強化左右切換箭頭在淺粉色／白色圖片上的辨識度 */
-#carouselPrev,
-#carouselNext {
-  z-index: 4 !important;
-  top: 50% !important;
-  transform: translateY(-50%) !important;
-  background: rgba(35, 24, 32, 0.38) !important;
-  border: 1.5px solid rgba(255, 255, 255, 0.72) !important;
-  color: #ffffff !important;
-  box-shadow: 0 4px 14px rgba(35, 24, 32, 0.25) !important;
-}
-
-#carouselPrev:active,
-#carouselNext:active {
-  transform: translateY(-50%) scale(0.92) !important;
-}
-/* ==========================================================================
-   日麥共同娛樂 v33 — 輪播動畫 GPU 60fps 順滑優化（保留圖片完整顯示）
-   ========================================================================== */
-
-/* 1. 固定穩定的輪播外框高度，徹底消除切換時的整頁重排（Layout Reflow） */
-#carouselViewport {
-  aspect-ratio: auto !important;
-  height: clamp(235px, 58vw, 350px) !important;
-  min-height: 235px !important;
-  max-height: 350px !important;
-  transition: none !important;
-  contain: layout paint;
-  background: radial-gradient(circle at 50% 42%, #fff8fb 0%, #ffe3ee 68%, #ffd2e4 100%) !important;
-}
-
-/* 2. 啟用 GPU 合成層加速，平滑過渡輪播位移 */
-#carouselTrack {
-  will-change: transform;
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-  transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1) !important;
-}
-
-/* 3. 移除高耗能的 blur(22px) 濾鏡層，保留完整顯示（object-fit: contain） */
-.carousel-slide {
-  background: transparent !important;
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-}
-
-.carousel-slide::before {
-  display: none !important;
-  content: none !important;
-}
-
-.carousel-slide img {
-  width: 100% !important;
-  height: 100% !important;
-  object-fit: contain !important;
-  object-position: center !important;
-  transform: translateZ(0);
-}
-
-/* 4. 取消文字區與切換按鈕的即時毛玻璃重繪，改用純漸層與高對比半透明底色 */
-.carousel-caption-box {
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  background: linear-gradient(
-    180deg,
-    rgba(22, 12, 18, 0) 0%,
-    rgba(22, 12, 18, 0.68) 42%,
-    rgba(22, 12, 18, 0.92) 100%
-  ) !important;
-}
-
-#carouselPrev,
-#carouselNext {
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  background: rgba(35, 24, 32, 0.48) !important;
-}
-/* ==========================================================================
-   日麥共同娛樂 v34 — 輪播卡片隨圖片流暢縮放（60fps 零卡頓＋完整顯示）
-   ========================================================================== */
-
-/* 1. 改用精確像素變數 --carousel-h 控制高度動畫，取代耗效能的 aspect-ratio 動畫 */
-#carouselViewport {
-  aspect-ratio: auto !important;
-  height: var(--carousel-h, 260px) !important;
-  min-height: 210px !important;
-  max-height: 430px !important;
-  will-change: height;
-  contain: layout paint;
-  transition: height 0.28s cubic-bezier(0.22, 1, 0.36, 1) !important;
-  background: radial-gradient(circle at 50% 45%, #fff9fc 0%, #ffe6f0 70%, #ffd6e7 100%) !important;
-}
-
-/* 2. 左右滑動軌道維持 GPU 合成層加速 */
-#carouselTrack {
-  will-change: transform;
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-  transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1) !important;
-}
-
-/* 3. 圖片 100% 完整顯示（object-fit: contain），無高耗能模糊背景層 */
-.carousel-slide {
-  background: transparent !important;
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-}
-
-.carousel-slide::before {
-  display: none !important;
-  content: none !important;
-}
-
-.carousel-slide img {
-  width: 100% !important;
-  height: 100% !important;
-  object-fit: contain !important;
-  object-position: center !important;
-  transform: translateZ(0);
-}
-
-/* 4. 移除日曆卡片與輪播遮罩的即時毛玻璃重繪（卡片上下移動時 GPU 不再重算模糊） */
-#view-home .calendar-card,
-#view-home .section-card:has(.lazy-frame),
-#view-home section:has(.lazy-frame),
-#view-home div:has(> .lazy-frame) {
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  background: rgba(255, 255, 255, 0.96) !important;
-}
-
-.carousel-caption-box {
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  background: linear-gradient(
-    180deg,
-    rgba(22, 12, 18, 0) 0%,
-    rgba(22, 12, 18, 0.68) 42%,
-    rgba(22, 12, 18, 0.92) 100%
-  ) !important;
-}
-
-#carouselPrev,
-#carouselNext {
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  background: rgba(35, 24, 32, 0.48) !important;
-}
-
-/* 5. 輪播卡片放大縮小動畫期間，暫停下方日曆 iframe 的事件檢測以維持滿幀 */
-body.is-carousel-resizing .lazy-frame iframe {
-  pointer-events: none !important;
-}
-/* ==========================================================================
-   日麥共同娛樂 v35 — 輪播 60fps 純 GPU 加速（消除縮放重排＋圖片完整顯示）
-   ========================================================================== */
-
-/* 1. 固定穩定的輪播容器高度，徹底消除卡片放大縮小造成的整頁重排 */
-#carouselViewport {
-  aspect-ratio: auto !important;
-  height: clamp(260px, 66vw, 380px) !important;
-  min-height: 260px !important;
-  max-height: 380px !important;
-  transition: none !important;
-  will-change: auto !important;
-  contain: layout paint style;
-  box-shadow: 0 10px 24px -8px rgba(136, 14, 79, 0.22) !important;
-  background: radial-gradient(circle at 50% 44%, #fff9fc 0%, #ffe6f0 72%, #ffd6e7 100%) !important;
-}
-
-/* 2. 滑動軌道僅使用 GPU transform 合成層，不觸發任何版面重算 */
-#carouselTrack {
-  will-change: transform;
-  transform: translate3d(0, 0, 0);
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-  transition: transform 0.3s cubic-bezier(0.25, 1, 0.5, 1) !important;
-}
-
-/* 3. 每張投影片獨立 GPU 圖層＋圖片 100% 完整顯示（object-fit: contain） */
-.carousel-slide {
-  background: transparent !important;
-  transform: translate3d(0, 0, 0);
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-}
-
-.carousel-slide::before {
-  display: none !important;
-  content: none !important;
-}
-
-.carousel-slide img {
-  width: 100% !important;
-  height: 100% !important;
-  object-fit: contain !important;
-  object-position: center !important;
-  transform: translateZ(0);
-}
-
-/* 4. 取消文字區強制動畫重排與所有首頁元素的即時毛玻璃重繪 */
-.carousel-caption-box,
-.carousel-caption-box.caption-swap {
-  animation: none !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  background: linear-gradient(
-    180deg,
-    rgba(22, 12, 18, 0) 0%,
-    rgba(22, 12, 18, 0.7) 42%,
-    rgba(22, 12, 18, 0.92) 100%
-  ) !important;
-}
-
-#carouselPrev,
-#carouselNext {
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  background: rgba(35, 24, 32, 0.52) !important;
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.2) !important;
-}
-
-#btnFormLink,
-#btnSiteLink,
-#btnInstagram,
-#btnThreads,
-#view-home .quick-btn,
-#view-home .calendar-card,
-#view-home .section-card:has(.lazy-frame),
-#view-home section:has(.lazy-frame),
-#view-home div:has(> .lazy-frame) {
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-}
-/* ==========================================================================
-   日麥共同娛樂 v38 — 原生互動月曆樣式（取代易被 WebView 封鎖的 iframe）
-   ========================================================================== */
-.lazy-frame {
-  height: auto !important;
-  min-height: 220px !important;
-  max-height: none !important;
-  overflow: visible !important;
-  background: transparent !important;
-}
-
-.jp-cal-widget {
-  background: #ffffff;
-  border: 1px solid rgba(173, 20, 87, 0.14);
-  border-radius: 16px;
-  padding: 12px;
-  box-shadow: 0 6px 18px -6px rgba(136, 14, 79, 0.12);
-}
-
-.jp-cal-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 10px;
-}
-
-.jp-cal-month-title {
-  font-size: 15px;
-  font-weight: 700;
-  color: #880e4f;
-  letter-spacing: 0.3px;
-}
-
-.jp-cal-nav-group {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.jp-cal-nav-btn {
-  border: 1px solid rgba(173, 20, 87, 0.22);
-  background: #fff5f8;
-  color: #880e4f;
-  border-radius: 999px;
-  padding: 4px 10px;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.jp-cal-nav-btn:active {
-  background: #fce4ec;
-}
-
-.jp-cal-weekdays,
-.jp-cal-days {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 4px;
-  text-align: center;
-}
-
-.jp-cal-weekdays {
-  margin-bottom: 4px;
-  font-size: 11px;
-  font-weight: 700;
-  color: #9e6b82;
-}
-
-.jp-cal-day {
-  position: relative;
-  min-height: 36px;
-  border-radius: 10px;
-  border: 1px solid transparent;
-  background: #fafafa;
-  color: #333333;
-  font-size: 12px;
-  font-weight: 600;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 3px 0;
-  cursor: pointer;
-}
-
-.jp-cal-day.is-empty {
-  background: transparent;
-  cursor: default;
-}
-
-.jp-cal-day.is-today {
-  border-color: #d81b60;
-  color: #ad1457;
-  background: #fff0f5;
-}
-
-.jp-cal-day.has-event {
-  background: #fce4ec;
-  color: #880e4f;
-  font-weight: 700;
-}
-
-.jp-cal-day.is-selected {
-  background: #ad1457 !important;
-  color: #ffffff !important;
-}
-
-.jp-cal-dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: #d81b60;
-  margin-top: 2px;
-}
-
-.jp-cal-day.is-selected .jp-cal-dot {
-  background: #ffffff;
-}
-
-.jp-cal-events {
-  margin-top: 12px;
-  border-top: 1px dashed rgba(173, 20, 87, 0.18);
-  padding-top: 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.jp-cal-events-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 12px;
-  font-weight: 700;
-  color: #6d3b52;
-}
-
-.jp-cal-event-item {
-  background: #fff8fb;
-  border-left: 3px solid #d81b60;
-  border-radius: 8px;
-  padding: 8px 10px;
-}
-
-.jp-cal-event-date {
-  font-size: 11px;
-  font-weight: 700;
-  color: #ad1457;
-  margin-bottom: 2px;
-}
-
-.jp-cal-event-title {
-  font-size: 13px;
-  font-weight: 700;
-  color: #222222;
-  line-height: 1.4;
-}
-
-.jp-cal-event-desc {
-  font-size: 12px;
-  color: #555555;
-  margin-top: 3px;
-  white-space: pre-line;
-  line-height: 1.4;
-}
-
-.jp-cal-empty-msg {
-  font-size: 12px;
-  color: #777777;
-  text-align: center;
-  padding: 10px 4px;
-}
-
-.jp-cal-footer {
-  margin-top: 10px;
-  display: flex;
-  justify-content: flex-end;
-}
-/* ==========================================================================
-   日麥共同娛樂 v39 — 原生互動月曆樣式（相容 AppMint WebView）
-   ========================================================================== */
-.lazy-frame {
-  height: auto !important;
-  min-height: 200px !important;
-  max-height: none !important;
-  overflow: visible !important;
-  background: transparent !important;
-}
-
-.jp-cal-widget {
-  background: #ffffff;
-  border: 1px solid rgba(173, 20, 87, 0.14);
-  border-radius: 16px;
-  padding: 12px;
-  box-shadow: 0 6px 18px -6px rgba(136, 14, 79, 0.12);
-}
-
-.jp-cal-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 10px;
-}
-
-.jp-cal-month-title {
-  font-size: 15px;
-  font-weight: 700;
-  color: #880e4f;
-}
-
-.jp-cal-nav-group {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.jp-cal-nav-btn {
-  border: 1px solid rgba(173, 20, 87, 0.22);
-  background: #fff5f8;
-  color: #880e4f;
-  border-radius: 999px;
-  padding: 4px 10px;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.jp-cal-weekdays,
-.jp-cal-days {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 4px;
-  text-align: center;
-}
-
-.jp-cal-weekdays {
-  margin-bottom: 4px;
-  font-size: 11px;
-  font-weight: 700;
-  color: #9e6b82;
-}
-
-.jp-cal-day {
-  min-height: 36px;
-  border-radius: 10px;
-  border: 1px solid transparent;
-  background: #fafafa;
-  color: #333333;
-  font-size: 12px;
-  font-weight: 600;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 3px 0;
-  cursor: pointer;
-}
-
-.jp-cal-day.is-empty {
-  background: transparent;
-  cursor: default;
-}
-
-.jp-cal-day.is-today {
-  border-color: #d81b60;
-  color: #ad1457;
-  background: #fff0f5;
-}
-
-.jp-cal-day.has-event {
-  background: #fce4ec;
-  color: #880e4f;
-  font-weight: 700;
-}
-
-.jp-cal-day.is-selected {
-  background: #ad1457 !important;
-  color: #ffffff !important;
-}
-
-.jp-cal-dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: #d81b60;
-  margin-top: 2px;
-}
-
-.jp-cal-day.is-selected .jp-cal-dot {
-  background: #ffffff;
-}
-
-.jp-cal-events {
-  margin-top: 12px;
-  border-top: 1px dashed rgba(173, 20, 87, 0.18);
-  padding-top: 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.jp-cal-events-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 12px;
-  font-weight: 700;
-  color: #6d3b52;
-}
-
-.jp-cal-event-item {
-  background: #fff8fb;
-  border-left: 3px solid #d81b60;
-  border-radius: 8px;
-  padding: 8px 10px;
-}
-
-.jp-cal-event-date {
-  font-size: 11px;
-  font-weight: 700;
-  color: #ad1457;
-  margin-bottom: 2px;
-}
-
-.jp-cal-event-title {
-  font-size: 13px;
-  font-weight: 700;
-  color: #222222;
-}
-
-.jp-cal-event-desc {
-  font-size: 12px;
-  color: #555555;
-  margin-top: 3px;
-  white-space: pre-line;
-}
-
-.jp-cal-empty-msg {
-  font-size: 12px;
-  color: #777777;
-  text-align: center;
-  padding: 8px 4px;
-}
-
-.jp-cal-footer {
-  margin-top: 10px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-}
-/* ==========================================================================
-   日麥共同娛樂 v40 — 高質感輕量原生月曆樣式（純管理員編輯版）
-   ========================================================================== */
-.lazy-frame {
-  height: auto !important;
-  min-height: 0 !important;
-  max-height: none !important;
-  overflow: visible !important;
-  background: transparent !important;
-}
-
-.jp-cal-widget {
-  contain: layout style;
-  background: linear-gradient(180deg, #fff9fb 0%, #ffffff 38%);
-  border: 1px solid rgba(194, 24, 91, 0.14);
-  border-radius: 18px;
-  padding: 14px 12px;
-  box-shadow: 0 8px 22px -10px rgba(136, 14, 79, 0.14);
-}
-
-/* 分類膠囊篩選列（依圖示圓角白粉膠囊設計） */
-.jp-cal-filter-bar {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  overflow-x: auto;
-  padding-bottom: 10px;
-  margin-bottom: 10px;
-  border-bottom: 1px solid rgba(194, 24, 91, 0.08);
-  scrollbar-width: none;
-}
-.jp-cal-filter-bar::-webkit-scrollbar {
-  display: none;
-}
-
-.jp-cal-tag-pill {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 12px;
-  border-radius: 999px;
-  border: 1px solid #efd3df;
-  background: #fdf6f9;
-  color: #2b2226;
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 1.2;
-  cursor: pointer;
-  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
-}
-
-.jp-cal-tag-pill:active {
-  transform: scale(0.97);
-}
-
-.jp-cal-tag-pill.active {
-  background: #ad1457;
-  border-color: #ad1457;
-  color: #ffffff;
-  box-shadow: 0 3px 10px -3px rgba(173, 20, 87, 0.45);
-}
-
-/* 月份導覽列 */
-.jp-cal-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 10px;
-}
-
-.jp-cal-month-title {
-  font-size: 15px;
-  font-weight: 800;
-  color: #880e4f;
-  letter-spacing: 0.4px;
-  font-variant-numeric: tabular-nums;
-}
-
-.jp-cal-nav-group {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.jp-cal-nav-btn {
-  border: 1px solid rgba(173, 20, 87, 0.2);
-  background: #fff4f8;
-  color: #880e4f;
-  border-radius: 999px;
-  padding: 4px 10px;
-  font-size: 12px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.jp-cal-nav-btn:active {
-  background: #fce4ec;
-}
-
-/* 星期與日期格子 */
-.jp-cal-weekdays,
-.jp-cal-days {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 4px;
-  text-align: center;
-}
-
-.jp-cal-weekdays {
-  margin-bottom: 5px;
-  font-size: 11px;
-  font-weight: 700;
-  color: #9e6b82;
-}
-
-.jp-cal-weekdays span:first-child {
-  color: #d81b60;
-}
-
-.jp-cal-weekdays span:last-child {
-  color: #5c6bc0;
-}
-
-.jp-cal-day {
-  min-height: 38px;
-  border-radius: 11px;
-  border: 1px solid transparent;
-  background: #f9f6f8;
-  color: #2d2629;
-  font-size: 12.5px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 3px 0;
-  cursor: pointer;
-}
-
-.jp-cal-day.is-empty {
-  background: transparent;
-  cursor: default;
-}
-
-.jp-cal-day.is-today {
-  border-color: #d81b60;
-  color: #ad1457;
-  background: #fff0f5;
-  font-weight: 800;
-}
-
-.jp-cal-day.has-event {
-  background: #fce7ef;
-  color: #880e4f;
-  font-weight: 800;
-}
-
-.jp-cal-day.is-selected {
-  background: #ad1457 !important;
-  border-color: #ad1457 !important;
-  color: #ffffff !important;
-  box-shadow: 0 4px 10px -3px rgba(173, 20, 87, 0.45);
-}
-
-.jp-cal-dots {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 2.5px;
-  margin-top: 2px;
-  height: 5px;
-}
-
-.jp-cal-dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: #d81b60;
-}
-
-.jp-cal-dot.cat-jpop {
-  background: #1e88e5;
-}
-
-.jp-cal-dot.cat-anime {
-  background: #f59e0b;
-}
-
-.jp-cal-dot.cat-seiyuu {
-  background: #8e24aa;
-}
-
-.jp-cal-day.is-selected .jp-cal-dot {
-  background: #ffffff !important;
-}
-
-/* 下方清單區 */
-.jp-cal-events {
-  margin-top: 12px;
-  border-top: 1px dashed rgba(173, 20, 87, 0.18);
-  padding-top: 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.jp-cal-events-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 12px;
-  font-weight: 700;
-  color: #6d3b52;
-}
-
-.jp-cal-event-item {
-  background: #fff9fb;
-  border: 1px solid rgba(173, 20, 87, 0.1);
-  border-left: 3.5px solid #d81b60;
-  border-radius: 10px;
-  padding: 8px 10px;
-}
-
-.jp-cal-event-item.cat-jpop {
-  border-left-color: #1e88e5;
-}
-
-.jp-cal-event-item.cat-anime {
-  border-left-color: #f59e0b;
-}
-
-.jp-cal-event-item.cat-seiyuu {
-  border-left-color: #8e24aa;
-}
-
-.jp-cal-event-meta {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 3px;
-}
-
-.jp-cal-event-date {
-  font-size: 11.5px;
-  font-weight: 800;
-  color: #ad1457;
-  font-variant-numeric: tabular-nums;
-}
-
-.jp-cal-item-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 1px 8px;
-  border-radius: 999px;
-  border: 1px solid #efd3df;
-  background: #ffffff;
-  color: #333333;
-  font-size: 11px;
-  font-weight: 700;
-}
-
-.jp-cal-event-title {
-  font-size: 13.5px;
-  font-weight: 800;
-  color: #222222;
-  line-height: 1.4;
-}
-
-.jp-cal-event-desc {
-  font-size: 12px;
-  color: #555555;
-  margin-top: 2px;
-  line-height: 1.4;
-}
-
-.jp-cal-empty-msg {
-  font-size: 12px;
-  color: #887780;
-  text-align: center;
-  padding: 10px 4px;
+  transform: translateX(-50%) translateY(0);
+}
+
+/* ==================== 桌面與平板排版最佳化 ==================== */
+@media (min-width: 720px) {
+  .calendar-grid,
+  .sites-news-grid,
+  .king-showcase-grid,
+  .admin-grid-2 {
+    grid-template-columns: 1fr 1fr;
+  }
 }
