@@ -1,14 +1,18 @@
-const CACHE_NAME = 'jpmine-shell-v28';
+const CACHE_NAME = 'jpmine-shell-v39';
+const IMG_CACHE = 'jpmine-images-v39';
+
 const SHELL_ASSETS = [
   './',
   './index.html',
-  './css/style.css?v=28',
-  './js/config.js?v=28',
-  './js/app.js?v=28',
-  './manifest.json?v=28',
+  './manifest.json?v=39',
+  './css/style.css?v=39',
+  './js/config.js?v=39',
+  './js/app.js?v=39',
   './日麥商標.jpg',
-  './IG.png',
-  './Threads.png'
+  './data/slide-1.jpg?v=39',
+  './data/slide-2.jpg?v=39',
+  './data/slide-3.jpg?v=39',
+  './data/slide-4.jpg?v=39'
 ];
 
 self.addEventListener('install', (event) => {
@@ -23,36 +27,69 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+      Promise.all(
+        keys
+          .filter((k) => k !== CACHE_NAME && k !== IMG_CACHE)
+          .map((k) => caches.delete(k))
+      )
     )
   );
   self.clients.claim();
 });
 
 self.addEventListener('fetch', (event) => {
-  if (event.request.method !== 'GET') return;
-  const url = event.request.url;
+  const req = event.request;
+  if (req.method !== 'GET') return;
+
+  const url = new URL(req.url);
+
   if (
-    url.includes('/data/') ||
-    url.includes('firestore.googleapis.com') ||
-    url.includes('identitytoolkit.googleapis.com') ||
-    url.includes('r.jina.ai') ||
-    url.includes('allorigins.win') ||
-    url.includes('codetabs.com') ||
-    url.includes('corsproxy.io')
+    url.hostname.includes('firestore.googleapis.com') ||
+    url.hostname.includes('identitytoolkit.googleapis.com') ||
+    url.hostname.includes('r.jina.ai') ||
+    url.hostname.includes('codetabs.com') ||
+    url.hostname.includes('allorigins.win') ||
+    url.hostname.includes('calendar.google.com')
   ) {
-    event.respondWith(fetch(event.request, { cache: 'no-store' }));
     return;
   }
-  event.respondWith(
-    fetch(event.request)
-      .then((networkRes) => {
-        if (networkRes && networkRes.status === 200 && networkRes.type === 'basic') {
-          const clone = networkRes.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+
+  // 外部圖片快取優先
+  if (
+    req.destination === 'image' ||
+    url.hostname.includes('googleusercontent.com') ||
+    url.hostname.includes('wsrv.nl')
+  ) {
+    event.respondWith(
+      caches.open(IMG_CACHE).then(async (cache) => {
+        const cached = await cache.match(req);
+        if (cached) return cached;
+        try {
+          const res = await fetch(req);
+          if (res && (res.ok || res.type === 'opaque')) {
+            cache.put(req, res.clone());
+          }
+          return res;
+        } catch (_) {
+          return cached || Response.error();
         }
-        return networkRes;
       })
-      .catch(() => caches.match(event.request))
-  );
+    );
+    return;
+  }
+
+  // 同源網頁與腳本改採 Network-First，確保 AppMint 每次都能拿到最新版本
+  if (url.origin === self.location.origin) {
+    event.respondWith(
+      caches.open(CACHE_NAME).then(async (cache) => {
+        try {
+          const fresh = await fetch(req, { cache: 'no-cache' });
+          if (fresh && fresh.ok) cache.put(req, fresh.clone());
+          return fresh;
+        } catch (_) {
+          return (await cache.match(req)) || Response.error();
+        }
+      })
+    );
+  }
 });
