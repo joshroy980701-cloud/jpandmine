@@ -1,18 +1,18 @@
-const CACHE_NAME = 'jpmine-shell-v39';
-const IMG_CACHE = 'jpmine-images-v39';
+const CACHE_NAME = 'jpmine-shell-v41';
+const IMG_CACHE = 'jpmine-images-v41';
 
 const SHELL_ASSETS = [
   './',
   './index.html',
-  './manifest.json?v=39',
-  './css/style.css?v=39',
-  './js/config.js?v=39',
-  './js/app.js?v=39',
+  './manifest.json?v=41',
+  './css/style.css?v=41',
+  './js/config.js?v=41',
+  './js/app.js?v=41',
   './日麥商標.jpg',
-  './data/slide-1.jpg?v=39',
-  './data/slide-2.jpg?v=39',
-  './data/slide-3.jpg?v=39',
-  './data/slide-4.jpg?v=39'
+  './data/slide-1.jpg?v=41',
+  './data/slide-2.jpg?v=41',
+  './data/slide-3.jpg?v=41',
+  './data/slide-4.jpg?v=41'
 ];
 
 self.addEventListener('install', (event) => {
@@ -43,18 +43,18 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(req.url);
 
+  // Firebase 即時資料庫與代理請求直接走網路
   if (
     url.hostname.includes('firestore.googleapis.com') ||
     url.hostname.includes('identitytoolkit.googleapis.com') ||
     url.hostname.includes('r.jina.ai') ||
     url.hostname.includes('codetabs.com') ||
-    url.hostname.includes('allorigins.win') ||
-    url.hostname.includes('calendar.google.com')
+    url.hostname.includes('allorigins.win')
   ) {
     return;
   }
 
-  // 外部圖片快取優先
+  // 外部圖片：Cache-First（有快取直接秒讀）
   if (
     req.destination === 'image' ||
     url.hostname.includes('googleusercontent.com') ||
@@ -78,17 +78,19 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 同源網頁與腳本改採 Network-First，確保 AppMint 每次都能拿到最新版本
+  // 同源核心檔案：Stale-While-Revalidate（0ms 立即回傳快取，同時背景抓新版）
   if (url.origin === self.location.origin) {
     event.respondWith(
       caches.open(CACHE_NAME).then(async (cache) => {
-        try {
-          const fresh = await fetch(req, { cache: 'no-cache' });
-          if (fresh && fresh.ok) cache.put(req, fresh.clone());
-          return fresh;
-        } catch (_) {
-          return (await cache.match(req)) || Response.error();
-        }
+        const cached = await cache.match(req) || await cache.match(req, { ignoreSearch: true });
+        const fetchPromise = fetch(req, { cache: 'no-cache' })
+          .then((fresh) => {
+            if (fresh && fresh.ok) cache.put(req, fresh.clone());
+            return fresh;
+          })
+          .catch(() => null);
+
+        return cached || (await fetchPromise) || Response.error();
       })
     );
   }
