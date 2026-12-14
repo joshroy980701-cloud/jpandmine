@@ -58,7 +58,9 @@ const bootApp = () => {
 
   const cfg = window.JPMINE_CONFIG ? { ...fallbackCfg, ...window.JPMINE_CONFIG } : fallbackCfg;
   const $ = (id) => document.getElementById(id);
-  const CACHE_DATA_KEY = 'jpmine_firebase_cache_v35';
+  const CACHE_DATA_KEY = 'jpmine_firebase_cache_v37';
+  const CACHE_TTL_MS = 20 * 60 * 1000;
+  const isAndroidWebView = /; wv\)/i.test(navigator.userAgent) || window.location.protocol === 'file:';
 
   const newsCache = new Map();
   let kingItems = [];
@@ -67,15 +69,23 @@ const bootApp = () => {
   let isAdmin = false;
   let currentAdminUser = null;
   let draftData = null;
-  let dataBust = Date.now();
+  let dataBust = '';
   let activeNews = 'anime';
   let isPullingSite = false;
   let lastPullError = '';
   let toastTimer = null;
 
   let fbCtx = { ready: false, auth: null, db: null, fns: null, error: '' };
+  let firebaseInitPromise = null;
 
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const runWhenIdle = (fn, timeout = 1200) => {
+    if ('requestIdleCallback' in window) {
+      window.requestIdleCallback(() => fn(), { timeout });
+    } else {
+      setTimeout(fn, Math.min(timeout, 600));
+    }
+  };
+
   const escAttr = (s = '') =>
     String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const escHtml = (s = '') =>
@@ -162,9 +172,11 @@ const bootApp = () => {
   };
   bindLinks();
 
-  const makeImg = (raw, alt, eager = false) => {
+  const makeImg = (raw, alt, eager = false, highPriority = false) => {
     let src = normImg(raw) || cfg.fallbackLogo;
-    if (src.startsWith('./data/')) src = `${src}?v=35&t=${dataBust}`;
+    if (src.startsWith('./data/')) {
+      src = dataBust ? `${src}?v=37&t=${dataBust}` : `${src}?v=37`;
+    }
     const img = Object.assign(document.createElement('img'), {
       src,
       alt: alt || '日麥共同娛樂',
@@ -172,6 +184,7 @@ const bootApp = () => {
       decoding: 'async',
       referrerPolicy: 'no-referrer'
     });
+    if (highPriority) img.fetchPriority = 'high';
     if (src.includes('日麥商標.jpg')) img.classList.add('is-fallback-logo');
 
     let triedProxy = false;
@@ -239,7 +252,7 @@ const bootApp = () => {
     try {
       const res = await fetch(`https://r.jina.ai/${targetUrl}`, {
         cache: 'no-store',
-        signal: AbortSignal.timeout(18000)
+        signal: AbortSignal.timeout(14000)
       });
       if (!res.ok) return '';
       const text = await res.text();
@@ -470,11 +483,11 @@ const bootApp = () => {
   const fetchHtmlViaProxy = async (targetUrl) => {
     const proxies = [
       async (u) => {
-        const r = await fetch(`https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(u)}`, { signal: AbortSignal.timeout(12000) });
+        const r = await fetch(`https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(u)}`, { signal: AbortSignal.timeout(10000) });
         return r.ok ? await r.text() : '';
       },
       async (u) => {
-        const r = await fetch(`https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`, { signal: AbortSignal.timeout(12000) });
+        const r = await fetch(`https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`, { signal: AbortSignal.timeout(10000) });
         return r.ok ? await r.text() : '';
       }
     ];
@@ -589,9 +602,8 @@ const bootApp = () => {
 
   const fetchLocalRepoJson = async () => {
     try {
-      const res = await fetch(`./data/site-data.json?t=${Date.now()}`, {
-        cache: 'no-store',
-        signal: AbortSignal.timeout(5000)
+      const res = await fetch('./data/site-data.json', {
+        signal: AbortSignal.timeout(4000)
       });
       if (res.ok) return await res.json();
     } catch (_) {}
@@ -610,35 +622,34 @@ const bootApp = () => {
 
     const repoBackup = await fetchLocalRepoJson();
 
-    for (let idx = 0; idx < categories.length; idx++) {
-      const cat = categories[idx];
-      const isKing = cat === 'king';
-      const url = isKing ? cfg.pages.king.url : cfg.pages.news[cat]?.url;
-      if (!url) continue;
+    await Promise.all(
+      categories.map(async (cat) => {
+        const isKing = cat === 'king';
+        const url = isKing ? cfg.pages.king.url : cfg.pages.news[cat]?.url;
+        if (!url) return;
 
-      if (idx > 0) await sleep(350);
+        let parsed = [];
+        const md = await fetchViaJinaReader(url);
+        parsed = parseJinaMarkdown(md, cat, url);
 
-      let parsed = [];
-      const md = await fetchViaJinaReader(url);
-      parsed = parseJinaMarkdown(md, cat, url);
-
-      if (!parsed.length) {
-        const html = await fetchHtmlViaProxy(url);
-        parsed = parseGoogleSitesHtml(html, cat, url);
-      }
-
-      if (!parsed.length && repoBackup) {
-        const backupList = isKing ? repoBackup.king : repoBackup.news?.[cat];
-        if (Array.isArray(backupList) && backupList.length) {
-          parsed = backupList;
+        if (!parsed.length) {
+          const html = await fetchHtmlViaProxy(url);
+          parsed = parseGoogleSitesHtml(html, cat, url);
         }
-      }
 
-      if (parsed.length) {
-        out[cat] = parsed;
-        out.fetchedCount += parsed.length;
-      }
-    }
+        if (!parsed.length && repoBackup) {
+          const backupList = isKing ? repoBackup.king : repoBackup.news?.[cat];
+          if (Array.isArray(backupList) && backupList.length) {
+            parsed = backupList;
+          }
+        }
+
+        if (parsed.length) {
+          out[cat] = parsed;
+          out.fetchedCount += parsed.length;
+        }
+      })
+    );
 
     if (out.fetchedCount === 0) {
       lastPullError = '代理伺服器暫時忙碌，請點擊右上角「↻」重試，或於管理員後台直接新增文章與圖片。';
@@ -666,7 +677,7 @@ const bootApp = () => {
   navBtns.forEach((b) => { b.onclick = () => switchPage(b.dataset.target); });
   if ($('headerBackBtn')) $('headerBackBtn').onclick = () => switchPage('home');
 
-  // ==================== 2. 首頁輪播（純 GPU 合成滑動＋圖片完整顯示） ====================
+  // ==================== 2. 首頁輪播 ====================
   const track = $('carouselTrack');
   const dotsWrap = $('carouselDots');
   const vp = $('carouselViewport');
@@ -706,16 +717,19 @@ const bootApp = () => {
     void track.offsetWidth;
     track.style.transition = '';
 
+    const deferredImgs = [];
     slides.forEach((s, i) => {
       const slide = document.createElement('div');
       slide.className = 'carousel-slide';
-      const img = makeImg(s.image, s.title, true);
-      img.decode?.().catch(() => {});
+      const isFirst = i === 0;
+      const img = makeImg(s.image, s.title, isFirst, isFirst);
+      if (isFirst) img.decode?.().catch(() => {});
+      else deferredImgs.push(img);
       slide.appendChild(img);
       track.appendChild(slide);
 
       const dot = Object.assign(document.createElement('button'), {
-        className: `carousel-dot ${i === 0 ? 'active' : ''}`,
+        className: `carousel-dot ${isFirst ? 'active' : ''}`,
         ariaLabel: `第 ${i + 1} 張`
       });
       dot.onclick = () => {
@@ -724,6 +738,16 @@ const bootApp = () => {
       };
       dotsWrap.appendChild(dot);
     });
+
+    if (deferredImgs.length) {
+      setTimeout(() => {
+        deferredImgs.forEach((img) => {
+          img.loading = 'eager';
+          img.decode?.().catch(() => {});
+        });
+      }, 800);
+    }
+
     updateCaption(0);
     startAuto();
   };
@@ -787,20 +811,74 @@ const bootApp = () => {
     vp.addEventListener('touchcancel', finishSwipe, { passive: true });
   }
 
-  // ==================== 3. Google 日曆立即掛載與逾時自動解除遮罩 ====================
+  // ==================== 3. Google 日曆掛載（相容 AppMint WebView＋直開備援） ====================
+  const ensureCalendarFallbackAction = (box, calUrl, title) => {
+    if (!box || box.parentElement?.querySelector(`.cal-direct-wrap[data-for="${box.dataset.calendarKey}"]`)) return;
+    const wrap = document.createElement('div');
+    wrap.className = 'cal-direct-wrap';
+    wrap.dataset.for = box.dataset.calendarKey || '';
+    wrap.style.cssText = 'display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap;';
+
+    const agendaUrl = calUrl.includes('mode=') ? calUrl : `${calUrl}&mode=AGENDA`;
+    const linkBtn = Object.assign(document.createElement('a'), {
+      href: agendaUrl,
+      target: '_blank',
+      rel: 'noopener noreferrer',
+      className: 'pill-btn',
+      textContent: `📅 開啟完整${title || '日曆'} ↗`
+    });
+    linkBtn.style.cssText = 'font-size:12px;padding:6px 12px;text-decoration:none;display:inline-flex;align-items:center;gap:4px;';
+    wrap.appendChild(linkBtn);
+    box.insertAdjacentElement('afterend', wrap);
+  };
+
   const mountCalendar = (box) => {
-    if (box.dataset.loaded) return;
+    if (!box || box.dataset.loaded) return;
+    const calKey = box.dataset.calendarKey;
+    const calUrl = cfg.calendars[calKey];
+    if (!calUrl) return;
+
     box.dataset.loaded = '1';
+    if (!box.style.minHeight) box.style.minHeight = '360px';
+
     const clearMask = () => box.querySelector('.skeleton-loader')?.remove();
     const iframe = Object.assign(document.createElement('iframe'), {
-      src: cfg.calendars[box.dataset.calendarKey],
-      title: box.dataset.title
+      src: calUrl,
+      title: box.dataset.title || 'Google 日曆',
+      loading: isAndroidWebView ? 'eager' : 'lazy',
+      referrerPolicy: 'no-referrer-when-downgrade'
     });
+    iframe.style.cssText = 'width:100%;height:100%;min-height:360px;border:0;display:block;';
     iframe.onload = clearMask;
-    setTimeout(clearMask, 3500);
+    iframe.onerror = () => {
+      clearMask();
+      box.innerHTML = `<div class="empty-state-card"><p>目前 App 內嵌元件無法直接顯示 Google 日曆，請點擊下方按鈕以瀏覽器開啟。</p><a class="fallback-cta-btn pill-btn" href="${escAttr(calUrl)}&mode=AGENDA" target="_blank" rel="noopener noreferrer">開啟${escHtml(box.dataset.title || 'Google 日曆')} ↗</a></div>`;
+    };
+    setTimeout(clearMask, 3000);
     box.appendChild(iframe);
+    ensureCalendarFallbackAction(box, calUrl, box.dataset.title);
   };
-  document.querySelectorAll('.lazy-frame').forEach(mountCalendar);
+
+  const lazyFrames = [...document.querySelectorAll('.lazy-frame')];
+  if (isAndroidWebView) {
+    lazyFrames.forEach(mountCalendar);
+  } else if ('IntersectionObserver' in window && lazyFrames.length) {
+    const calObserver = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            mountCalendar(entry.target);
+            calObserver.unobserve(entry.target);
+          }
+        });
+      },
+      { rootMargin: '160px 0px' }
+    );
+    lazyFrames.forEach((box) => calObserver.observe(box));
+    setTimeout(() => lazyFrames.forEach(mountCalendar), 1800);
+  } else {
+    setTimeout(() => lazyFrames.forEach(mountCalendar), 1000);
+  }
 
   // ==================== 4. 新聞與人氣王渲染 ====================
   const newsTabs = document.querySelectorAll('.sub-tab');
@@ -929,7 +1007,9 @@ const bootApp = () => {
   const applySiteContent = (data, allowEmptyOverwrite = false) => {
     if (!data) return;
     siteJson = data;
-    try { localStorage.setItem(CACHE_DATA_KEY, JSON.stringify(data)); } catch (_) {}
+    try {
+      localStorage.setItem(CACHE_DATA_KEY, JSON.stringify({ ...data, _cachedAt: Date.now() }));
+    } catch (_) {}
 
     bindLinks(data.links);
     renderCarousel(data.slides?.length ? data.slides : cfg.defaultSlides);
@@ -1028,14 +1108,22 @@ const bootApp = () => {
   if (tpSel) tpSel.onchange = renderKing;
   if ($('kingRefreshBtn')) $('kingRefreshBtn').onclick = () => loadKing(true);
 
+  let isCacheFresh = false;
   try {
     const cached = JSON.parse(localStorage.getItem(CACHE_DATA_KEY) || 'null');
-    if (cached) applySiteContent(cached, false);
-    else renderCarousel(cfg.defaultSlides);
+    if (cached) {
+      isCacheFresh = Boolean(cached._cachedAt && Date.now() - cached._cachedAt < CACHE_TTL_MS);
+      applySiteContent(cached, false);
+    } else {
+      renderCarousel(cfg.defaultSlides);
+    }
   } catch (_) {
     renderCarousel(cfg.defaultSlides);
   }
-  autoSyncFromOriginalSite(false, ['anime', 'king', 'jpop', 'about']);
+
+  if (!isCacheFresh) {
+    runWhenIdle(() => autoSyncFromOriginalSite(false, ['anime', 'king', 'jpop', 'about']), 2500);
+  }
 
   // ==================== 5. 管理員介面與登入事件綁定 ====================
   const applyAdminUiState = () => {
@@ -1139,7 +1227,9 @@ const bootApp = () => {
     draftData.slides.forEach((s, idx) => {
       const card = document.createElement('div');
       card.className = 'admin-item-card';
-      const previewSrc = s.image.startsWith('./data/') ? `${s.image}?v=35&t=${dataBust}` : s.image;
+      const previewSrc = s.image.startsWith('./data/')
+        ? (dataBust ? `${s.image}?v=37&t=${dataBust}` : `${s.image}?v=37`)
+        : s.image;
 
       card.innerHTML = `
         <div class="admin-item-head">
@@ -1449,6 +1539,7 @@ const bootApp = () => {
   if ($('adminTriggerBtn')) {
     $('adminTriggerBtn').onclick = () => {
       if (isAdmin) return openAdminEditor('slides');
+      ensureFirebaseReady();
       if ($('loginStatusMsg')) $('loginStatusMsg').style.display = 'none';
       if ($('adminLoginEmail') && cfg.adminEmail && !cfg.adminEmail.includes('你的管理員信箱')) {
         $('adminLoginEmail').value = cfg.adminEmail;
@@ -1514,9 +1605,15 @@ const bootApp = () => {
       const msgBox = $('loginStatusMsg');
       const submitBtn = $('adminLoginSubmitBtn');
 
+      submitBtn.disabled = true;
+      submitBtn.textContent = '連線驗證中...';
+      await ensureFirebaseReady();
+
       if (!fbCtx.ready || !fbCtx.auth) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = '登入管理員模式';
         msgBox.style.display = 'block';
-        msgBox.textContent = fbCtx.error || 'Firebase 尚未設定或仍在連線中，請確認 js/config.js 已填入 firebaseConfig。';
+        msgBox.textContent = fbCtx.error || 'Firebase 尚未設定，請確認 js/config.js 已填入 firebaseConfig。';
         return;
       }
 
@@ -1525,14 +1622,14 @@ const bootApp = () => {
       const targetEmail = (cfg.adminEmail || '').trim().toLowerCase();
 
       if (targetEmail && email.toLowerCase() !== targetEmail) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = '登入管理員模式';
         msgBox.style.display = 'block';
         msgBox.textContent = '❌ 此信箱非指定的管理員帳號。';
         return;
       }
 
       try {
-        submitBtn.disabled = true;
-        submitBtn.textContent = '驗證中...';
         msgBox.style.display = 'none';
         const cred = await fbCtx.fns.signInWithEmailAndPassword(fbCtx.auth, email, password);
         isAdmin = true;
@@ -1554,6 +1651,7 @@ const bootApp = () => {
 
   if ($('adminSavePublishBtn')) {
     $('adminSavePublishBtn').onclick = async () => {
+      await ensureFirebaseReady();
       if (!isAdmin || !fbCtx.ready || !fbCtx.db) return;
       const statusEl = $('adminSaveStatus');
       const saveBtn = $('adminSavePublishBtn');
@@ -1599,62 +1697,69 @@ const bootApp = () => {
     };
   }
 
-  // ==================== 6. 背景非同步初始化 Firebase ====================
-  (async () => {
-    const hasValidFirebase =
-      Boolean(cfg.firebaseConfig?.apiKey) &&
-      !String(cfg.firebaseConfig.apiKey).includes('你的_API_KEY');
+  // ==================== 6. 首屏繪製完成後再初始化 Firebase ====================
+  const ensureFirebaseReady = () => {
+    if (firebaseInitPromise) return firebaseInitPromise;
+    firebaseInitPromise = (async () => {
+      const hasValidFirebase =
+        Boolean(cfg.firebaseConfig?.apiKey) &&
+        !String(cfg.firebaseConfig.apiKey).includes('你的_API_KEY');
 
-    if (!hasValidFirebase) {
-      fbCtx.error = '尚未填入 Firebase 設定，請先更新 js/config.js 的 firebaseConfig 與 adminEmail。';
-      return;
-    }
+      if (!hasValidFirebase) {
+        fbCtx.error = '尚未填入 Firebase 設定，請先更新 js/config.js 的 firebaseConfig 與 adminEmail。';
+        return;
+      }
 
-    try {
-      const [appMod, authMod, dbMod] = await Promise.all([
-        import('https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js'),
-        import('https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js'),
-        import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js')
-      ]);
+      try {
+        const [appMod, authMod, dbMod] = await Promise.all([
+          import('https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js'),
+          import('https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js'),
+          import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js')
+        ]);
 
-      const fbApp = appMod.initializeApp(cfg.firebaseConfig);
-      const auth = authMod.getAuth(fbApp);
-      const db = dbMod.getFirestore(fbApp);
-      fbCtx = {
-        ready: true,
-        auth,
-        db,
-        fns: { ...authMod, ...dbMod },
-        error: ''
-      };
+        const fbApp = appMod.initializeApp(cfg.firebaseConfig);
+        const auth = authMod.getAuth(fbApp);
+        const db = dbMod.getFirestore(fbApp);
+        fbCtx = {
+          ready: true,
+          auth,
+          db,
+          fns: { ...authMod, ...dbMod },
+          error: ''
+        };
 
-      authMod.onAuthStateChanged(auth, async (user) => {
-        const targetEmail = (cfg.adminEmail || '').trim().toLowerCase();
-        const userEmail = (user?.email || '').trim().toLowerCase();
-        if (user && targetEmail && userEmail === targetEmail) {
-          isAdmin = true;
-          currentAdminUser = { email: user.email, uid: user.uid };
-          applyAdminUiState();
-        } else {
-          isAdmin = false;
-          currentAdminUser = null;
-          applyAdminUiState();
-          if (user) await authMod.signOut(auth).catch(() => {});
-        }
-      });
+        authMod.onAuthStateChanged(auth, async (user) => {
+          const targetEmail = (cfg.adminEmail || '').trim().toLowerCase();
+          const userEmail = (user?.email || '').trim().toLowerCase();
+          if (user && targetEmail && userEmail === targetEmail) {
+            isAdmin = true;
+            currentAdminUser = { email: user.email, uid: user.uid };
+            applyAdminUiState();
+          } else {
+            isAdmin = false;
+            currentAdminUser = null;
+            applyAdminUiState();
+            if (user) await authMod.signOut(auth).catch(() => {});
+          }
+        });
 
-      dbMod.onSnapshot(
-        dbMod.doc(db, 'siteContent', 'main'),
-        (snap) => {
-          if (snap.exists()) applySiteContent(snap.data(), false);
-        }
-      );
-    } catch (err) {
-      fbCtx.error = `Firebase 連線失敗（請檢查網路連線）：${err.message}`;
-    }
-  })();
+        dbMod.onSnapshot(
+          dbMod.doc(db, 'siteContent', 'main'),
+          (snap) => {
+            if (snap.exists()) applySiteContent(snap.data(), false);
+          }
+        );
+      } catch (err) {
+        fbCtx.error = `Firebase 連線失敗（請檢查網路連線）：${err.message}`;
+      }
+    })();
+    return firebaseInitPromise;
+  };
 
-  navigator.serviceWorker?.register('./sw.js?v=35').catch(() => {});
+  runWhenIdle(() => ensureFirebaseReady(), 1200);
+  if (window.location.protocol.startsWith('http')) {
+    navigator.serviceWorker?.register('./sw.js?v=37').catch(() => {});
+  }
 };
 
 if (document.readyState === 'loading') {
