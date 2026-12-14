@@ -52,7 +52,7 @@ const bootApp = () => {
 
   const cfg = window.JPMINE_CONFIG ? { ...fallbackCfg, ...window.JPMINE_CONFIG } : fallbackCfg;
   const $ = (id) => document.getElementById(id);
-  const CACHE_DATA_KEY = 'jpmine_firebase_cache_v43';
+  const CACHE_DATA_KEY = 'jpmine_firebase_cache_v44';
   const ADMIN_HINT_KEY = 'jpmine_was_admin';
 
   const BIRTHDAY_CATS = {
@@ -167,7 +167,7 @@ const bootApp = () => {
   const makeImg = (raw, alt, eager = false, highPriority = false) => {
     let src = normImg(raw) || cfg.fallbackLogo;
     if (src.startsWith('./data/')) {
-      src = dataBust ? `${src}?v=43&t=${dataBust}` : `${src}?v=43`;
+      src = dataBust ? `${src}?v=44&t=${dataBust}` : `${src}?v=44`;
     }
     const img = Object.assign(document.createElement('img'), {
       src,
@@ -988,7 +988,7 @@ const bootApp = () => {
   };
 
   const refreshAllCalendarWidgets = () => {
-    document.querySelectorAll('.lazy-frame').forEach(renderCalendarWidget);
+    document.querySelectorAll('[data-calendar-key], .lazy-frame').forEach(renderCalendarWidget);
   };
   refreshAllCalendarWidgets();
 
@@ -1241,19 +1241,16 @@ const bootApp = () => {
 
   // ==================== 5. 管理員介面與日曆後台編輯 ====================
   const ensureCalendarQuickButtons = () => {
-    document.querySelectorAll('.calendar-card').forEach((card) => {
-      const header = card.querySelector('.card-header');
-      const frame = card.querySelector('.lazy-frame');
-      if (!header || !frame) return;
+    const loggedIn = Boolean(isAdmin && currentAdminUser);
 
+    // 1. 首頁日曆卡片右上角快捷編輯按鈕
+    document.querySelectorAll('[data-calendar-key], .lazy-frame').forEach((frame) => {
       const calKey = frame.dataset.calendarKey || 'birthdayCalendarUrl';
-      let btn = header.querySelector('.admin-cal-quick-btn');
-      if (!btn) {
-        header.style.display = 'flex';
-        header.style.alignItems = 'flex-start';
-        header.style.justifyContent = 'space-between';
-        header.style.gap = '8px';
+      const card = frame.closest('.calendar-card, .card') || frame.parentElement;
+      if (!card) return;
 
+      let btn = card.querySelector('.admin-cal-quick-btn');
+      if (!btn) {
         btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'admin-inline-edit-btn pill-btn admin-cal-quick-btn';
@@ -1261,10 +1258,39 @@ const bootApp = () => {
         btn.style.display = 'none';
         btn.style.flexShrink = '0';
         btn.onclick = () => openAdminEditor('calendar', calKey);
-        header.appendChild(btn);
+
+        const header = card.querySelector('.card-header');
+        if (header) {
+          header.style.display = 'flex';
+          header.style.alignItems = 'flex-start';
+          header.style.justifyContent = 'space-between';
+          header.style.gap = '8px';
+          header.appendChild(btn);
+        } else {
+          const bar = document.createElement('div');
+          bar.style.cssText = 'display:flex;justify-content:flex-end;margin-bottom:8px;';
+          bar.appendChild(btn);
+          card.insertBefore(bar, frame);
+        }
       }
-      btn.style.display = isAdmin && currentAdminUser ? 'inline-flex' : 'none';
+      btn.style.display = loggedIn ? 'inline-flex' : 'none';
     });
+
+    // 2. 快捷編輯列補上「📅 編輯日曆」按鈕
+    const kingQuick = $('adminQuickKingBtn');
+    if (kingQuick && !$('adminQuickCalendarBtn')) {
+      const calQuick = document.createElement('button');
+      calQuick.id = 'adminQuickCalendarBtn';
+      calQuick.type = 'button';
+      calQuick.className = 'admin-inline-edit-btn pill-btn';
+      calQuick.textContent = '📅 編輯日曆';
+      calQuick.style.display = 'none';
+      calQuick.onclick = () => openAdminEditor('calendar');
+      kingQuick.insertAdjacentElement('afterend', calQuick);
+    }
+    if ($('adminQuickCalendarBtn')) {
+      $('adminQuickCalendarBtn').style.display = loggedIn ? 'inline-flex' : 'none';
+    }
   };
 
   const applyAdminUiState = () => {
@@ -1370,7 +1396,7 @@ const bootApp = () => {
       const card = document.createElement('div');
       card.className = 'admin-item-card';
       const previewSrc = s.image.startsWith('./data/')
-        ? (dataBust ? `${s.image}?v=43&t=${dataBust}` : `${s.image}?v=43`)
+        ? (dataBust ? `${s.image}?v=44&t=${dataBust}` : `${s.image}?v=44`)
         : s.image;
 
       card.innerHTML = `
@@ -1843,6 +1869,7 @@ const bootApp = () => {
       };
     });
   };
+  ensureAdminCalendarTab();
 
   const openAdminEditor = (defaultTab = 'slides', targetCalKey = null) => {
     if (!isAdmin) return;
@@ -2204,7 +2231,7 @@ const bootApp = () => {
   } catch (_) {}
 
   if (window.location.protocol.startsWith('http')) {
-    navigator.serviceWorker?.register('./sw.js?v=43').catch(() => {});
+    navigator.serviceWorker?.register('./sw.js?v=44').then((reg) => reg.update()).catch(() => {});
   }
 };
 
