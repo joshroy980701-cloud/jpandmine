@@ -1,7 +1,7 @@
 const bootApp = () => {
   const fallbackCfg = {
     baseUrl: 'https://sites.google.com/view/jpandmine/',
-    fallbackLogo: './日麥商標.jpg',
+    fallbackLogo: './日麥商標.png',
     adminEmail: '',
     firebaseConfig: {},
     links: {
@@ -52,7 +52,7 @@ const bootApp = () => {
 
   const cfg = window.JPMINE_CONFIG ? { ...fallbackCfg, ...window.JPMINE_CONFIG } : fallbackCfg;
   const $ = (id) => document.getElementById(id);
-  const CACHE_DATA_KEY = 'jpmine_firebase_cache_v41';
+  const CACHE_DATA_KEY = 'jpmine_firebase_cache_v43';
   const ADMIN_HINT_KEY = 'jpmine_was_admin';
 
   const BIRTHDAY_CATS = {
@@ -167,7 +167,7 @@ const bootApp = () => {
   const makeImg = (raw, alt, eager = false, highPriority = false) => {
     let src = normImg(raw) || cfg.fallbackLogo;
     if (src.startsWith('./data/')) {
-      src = dataBust ? `${src}?v=41&t=${dataBust}` : `${src}?v=41`;
+      src = dataBust ? `${src}?v=43&t=${dataBust}` : `${src}?v=43`;
     }
     const img = Object.assign(document.createElement('img'), {
       src,
@@ -177,7 +177,7 @@ const bootApp = () => {
       referrerPolicy: 'no-referrer'
     });
     if (highPriority) img.fetchPriority = 'high';
-    if (src.includes('日麥商標.jpg')) img.classList.add('is-fallback-logo');
+    if (src.includes('日麥商標.png')) img.classList.add('is-fallback-logo');
 
     let triedProxy = false;
     img.onerror = () => {
@@ -1240,6 +1240,33 @@ const bootApp = () => {
   }
 
   // ==================== 5. 管理員介面與日曆後台編輯 ====================
+  const ensureCalendarQuickButtons = () => {
+    document.querySelectorAll('.calendar-card').forEach((card) => {
+      const header = card.querySelector('.card-header');
+      const frame = card.querySelector('.lazy-frame');
+      if (!header || !frame) return;
+
+      const calKey = frame.dataset.calendarKey || 'birthdayCalendarUrl';
+      let btn = header.querySelector('.admin-cal-quick-btn');
+      if (!btn) {
+        header.style.display = 'flex';
+        header.style.alignItems = 'flex-start';
+        header.style.justifyContent = 'space-between';
+        header.style.gap = '8px';
+
+        btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'admin-inline-edit-btn pill-btn admin-cal-quick-btn';
+        btn.textContent = '✏️ 編輯日曆';
+        btn.style.display = 'none';
+        btn.style.flexShrink = '0';
+        btn.onclick = () => openAdminEditor('calendar', calKey);
+        header.appendChild(btn);
+      }
+      btn.style.display = isAdmin && currentAdminUser ? 'inline-flex' : 'none';
+    });
+  };
+
   const applyAdminUiState = () => {
     const btn = $('adminTriggerBtn');
     const icon = $('adminTriggerIcon');
@@ -1258,6 +1285,7 @@ const bootApp = () => {
       if (txt) txt.textContent = '登入';
       quickBtns.forEach((el) => el && (el.style.display = 'none'));
     }
+    ensureCalendarQuickButtons();
   };
 
   const compressImageFile = (file, maxWidth = 800, quality = 0.68) =>
@@ -1342,7 +1370,7 @@ const bootApp = () => {
       const card = document.createElement('div');
       card.className = 'admin-item-card';
       const previewSrc = s.image.startsWith('./data/')
-        ? (dataBust ? `${s.image}?v=41&t=${dataBust}` : `${s.image}?v=41`)
+        ? (dataBust ? `${s.image}?v=43&t=${dataBust}` : `${s.image}?v=43`)
         : s.image;
 
       card.innerHTML = `
@@ -1350,7 +1378,7 @@ const bootApp = () => {
           <strong class="admin-card-heading">第 ${idx + 1} 則輪播（固定對應第 ${idx + 1} 張圖）</strong>
         </div>
         <div class="admin-img-row">
-          <img class="admin-preview-img" src="${escAttr(previewSrc)}" alt="預覽 ${idx + 1}" onerror="this.src='./日麥商標.jpg'" />
+          <img class="admin-preview-img" src="${escAttr(previewSrc)}" alt="預覽 ${idx + 1}" onerror="this.src='./日麥商標.png'" />
           <label class="admin-upload-btn pill-btn">
             📷 選擇手機/電腦圖片
             <input type="file" accept="image/*" hidden data-slide-file="${idx}" />
@@ -1549,6 +1577,54 @@ const bootApp = () => {
   };
 
   let activeAdminCalKey = 'birthdayCalendarUrl';
+  let adminCalCatFilter = 'ALL';
+  let adminCalSearch = '';
+  let adminCalBatchOpen = false;
+
+  const parseBatchCalendarLines = (rawText, isBday) => {
+    const nowYear = new Date().getFullYear();
+    const lines = String(rawText || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const added = [];
+
+    for (const line of lines) {
+      const cols = line.split(/\s*[|｜\t]\s*/).map((c) => c.trim());
+      if (cols.length < 2) continue;
+
+      const rawDate = cols[0].replace(/\//g, '-');
+      let dateStr = '';
+      const fullMatch = rawDate.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+      const mdMatch = rawDate.match(/^(\d{1,2})-(\d{1,2})$/);
+      if (fullMatch) {
+        dateStr = toDateStr(Number(fullMatch[1]), Number(fullMatch[2]), Number(fullMatch[3]));
+      } else if (mdMatch) {
+        dateStr = toDateStr(isBday ? 2000 : nowYear, Number(mdMatch[1]), Number(mdMatch[2]));
+      }
+      if (!dateStr) continue;
+
+      if (isBday) {
+        let category = 'jpop';
+        let title = '';
+        let desc = '';
+
+        if (cols.length >= 3 && /(j-?pop|藝人|動漫|角色|聲優)/i.test(cols[1])) {
+          if (/動漫|角色/.test(cols[1])) category = 'anime';
+          else if (/聲優/.test(cols[1])) category = 'seiyuu';
+          title = cols[2] || '';
+          desc = cols[3] || '';
+        } else {
+          title = cols[1] || '';
+          desc = cols[2] || '';
+        }
+        if (title) added.push({ dateStr, category, title, desc, yearly: true });
+      } else {
+        const title = cols[1] || '';
+        const timeStr = cols[2] || '';
+        const desc = cols[3] || '';
+        if (title) added.push({ dateStr, timeStr, title, desc, yearly: false });
+      }
+    }
+    return added;
+  };
 
   const renderAdminCalendarForm = () => {
     const wrap = $('admin-pane-calendar');
@@ -1559,6 +1635,30 @@ const bootApp = () => {
     const isBday = activeAdminCalKey === 'birthdayCalendarUrl';
     const list = draftData.calendarEvents[activeAdminCalKey] || [];
 
+    const indexedList = list.map((ev, realIdx) => ({ ev, realIdx }));
+    const filteredList = indexedList.filter(({ ev }) => {
+      if (isBday && adminCalCatFilter !== 'ALL' && (ev.category || 'jpop') !== adminCalCatFilter) return false;
+      if (adminCalSearch) {
+        const kw = adminCalSearch.toLowerCase();
+        const hay = `${ev.dateStr || ''} ${ev.title || ''} ${ev.desc || ''} ${ev.timeStr || ''}`.toLowerCase();
+        if (!hay.includes(kw)) return false;
+      }
+      return true;
+    });
+
+    const bdayFilterHtml = isBday
+      ? `<select id="adminCalCatFilter" class="admin-input" style="max-width:150px;">
+          <option value="ALL" ${adminCalCatFilter === 'ALL' ? 'selected' : ''}>全部分類</option>
+          <option value="jpop" ${adminCalCatFilter === 'jpop' ? 'selected' : ''}>🟦 J-POP 藝人</option>
+          <option value="anime" ${adminCalCatFilter === 'anime' ? 'selected' : ''}>🟨 動漫角色</option>
+          <option value="seiyuu" ${adminCalCatFilter === 'seiyuu' ? 'selected' : ''}>🟪 聲優</option>
+        </select>`
+      : '';
+
+    const batchPlaceholder = isBday
+      ? '每行一筆，格式：MM-DD | 分類 | 壽星名稱 | 備註（選填）\n範例：\n05-12 | 聲優 | 花澤香菜 | 代表作：物語系列\n08-15 | 動漫角色 | 初音未來 | VOCALOID\n10-20 | J-POP | 米津玄師'
+      : '每行一筆，格式：YYYY-MM-DD | 活動名稱 | 時間地點（選填） | 說明（選填）\n範例：\n2026-07-18 | YOASOBI 台北演唱會 | 19:00 ・ 台北小巨蛋 | 亞洲巡迴台北場';
+
     wrap.innerHTML = `
       <div class="admin-item-card" style="margin-bottom:10px;">
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;">
@@ -1566,51 +1666,66 @@ const bootApp = () => {
             <option value="birthdayCalendarUrl" ${isBday ? 'selected' : ''}>🎂 誕生日曆（含分類標籤）</option>
             <option value="concertCalendarUrl" ${!isBday ? 'selected' : ''}>🎤 演唱會／活動日曆</option>
           </select>
-          <button id="adminAddCalEventBtn" type="button" class="admin-upload-btn pill-btn">＋ 新增${isBday ? '壽星' : '活動'}</button>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button id="adminToggleBatchCalBtn" type="button" class="admin-upload-btn pill-btn">📋 批次貼上</button>
+            <button id="adminAddCalEventBtn" type="button" class="admin-upload-btn pill-btn">＋ 新增${isBday ? '壽星' : '活動'}</button>
+          </div>
         </div>
-        <p style="margin:6px 0 0;font-size:12px;color:#666;">編輯完成後請點擊下方「儲存並發布全站」，所有 App 與網頁訪客會立即同步更新。</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+          <input id="adminCalSearchInput" class="admin-input" type="search" placeholder="🔍 搜尋名稱、備註或日期（如 05-12）..." value="${escAttr(adminCalSearch)}" style="flex:1;min-width:160px;" />
+          ${bdayFilterHtml}
+        </div>
+        ${adminCalBatchOpen ? `
+          <div style="margin-top:8px;padding-top:8px;border-top:1px dashed rgba(216,59,132,0.2);">
+            <textarea id="adminCalBatchText" class="admin-textarea" style="min-height:92px;" placeholder="${escAttr(batchPlaceholder)}"></textarea>
+            <div style="display:flex;justify-content:flex-end;gap:6px;margin-top:6px;">
+              <button id="adminRunBatchCalBtn" type="button" class="admin-save-btn pill-btn" style="padding:6px 14px;font-size:0.78rem;">匯入至列表</button>
+            </div>
+          </div>
+        ` : ''}
+        <p style="margin:6px 0 0;font-size:12px;color:#666;">目前共 ${list.length} 筆（顯示 ${filteredList.length} 筆）。編輯完成後請點擊下方「儲存並發布全站」。</p>
       </div>
       <div id="adminCalListWrap"></div>
     `;
 
     const listWrap = $('adminCalListWrap');
-    if (!list.length) {
-      listWrap.innerHTML = `<div class="empty-state-card"><p>目前尚無排定${isBday ? '壽星' : '活動'}，點擊右上角「＋ 新增${isBday ? '壽星' : '活動'}」即可建立。</p></div>`;
+    if (!filteredList.length) {
+      listWrap.innerHTML = `<div class="empty-state-card"><p>${list.length ? '沒有符合搜尋／篩選條件的項目。' : `目前尚無排定${isBday ? '壽星' : '活動'}，點擊右上角「＋ 新增${isBday ? '壽星' : '活動'}」即可建立。`}</p></div>`;
     } else {
-      list.forEach((ev, idx) => {
+      filteredList.forEach(({ ev, realIdx }) => {
         const card = document.createElement('div');
         card.className = 'admin-item-card';
         const catFieldHtml = isBday
           ? `<label class="admin-label">分類標籤
-              <select class="admin-input" data-cal-field="category" data-idx="${idx}">
+              <select class="admin-input" data-cal-field="category" data-idx="${realIdx}">
                 <option value="jpop" ${(ev.category || 'jpop') === 'jpop' ? 'selected' : ''}>🟦 J-POP 藝人</option>
                 <option value="anime" ${ev.category === 'anime' ? 'selected' : ''}>🟨 動漫角色</option>
                 <option value="seiyuu" ${ev.category === 'seiyuu' ? 'selected' : ''}>🟪 聲優</option>
               </select>
             </label>`
           : `<label class="admin-label">時間／地點（選填）
-              <input class="admin-input" type="text" placeholder="例：19:00 ・ 台北小巨蛋" value="${escAttr(ev.timeStr || '')}" data-cal-field="timeStr" data-idx="${idx}" />
+              <input class="admin-input" type="text" placeholder="例：19:00 ・ 台北小巨蛋" value="${escAttr(ev.timeStr || '')}" data-cal-field="timeStr" data-idx="${realIdx}" />
             </label>`;
 
         card.innerHTML = `
           <div class="admin-item-head">
-            <strong class="admin-card-heading">#${idx + 1} ${escHtml(ev.title || (isBday ? '新壽星' : '新活動'))}</strong>
-            <button class="admin-del-btn pill-btn" type="button" data-cal-del="${idx}">刪除</button>
+            <strong class="admin-card-heading">#${realIdx + 1} ${escHtml(ev.title || (isBday ? '新壽星' : '新活動'))}</strong>
+            <button class="admin-del-btn pill-btn" type="button" data-cal-del="${realIdx}">刪除</button>
           </div>
           <div class="admin-grid-2">
             <label class="admin-label">${isBday ? '生日日期' : '活動日期'}
-              <input class="admin-input" type="date" value="${escAttr(ev.dateStr || '')}" data-cal-field="dateStr" data-idx="${idx}" />
+              <input class="admin-input" type="date" value="${escAttr(ev.dateStr || '')}" data-cal-field="dateStr" data-idx="${realIdx}" />
             </label>
             ${catFieldHtml}
           </div>
           <label class="admin-label">${isBday ? '壽星名稱（藝人／角色／聲優）' : '活動名稱'}
-            <input class="admin-input" type="text" value="${escAttr(ev.title || '')}" data-cal-field="title" data-idx="${idx}" />
+            <input class="admin-input" type="text" value="${escAttr(ev.title || '')}" data-cal-field="title" data-idx="${realIdx}" />
           </label>
           <label class="admin-label">${isBday ? '作品／團體備註（選填）' : '活動說明（選填）'}
-            <input class="admin-input" type="text" value="${escAttr(ev.desc || '')}" data-cal-field="desc" data-idx="${idx}" />
+            <input class="admin-input" type="text" value="${escAttr(ev.desc || '')}" data-cal-field="desc" data-idx="${realIdx}" />
           </label>
           <label style="display:flex;align-items:center;gap:6px;font-size:12px;margin-top:4px;cursor:pointer;">
-            <input type="checkbox" ${isBday ? (ev.yearly !== false ? 'checked' : '') : ev.yearly ? 'checked' : ''} data-cal-yearly="${idx}" /> 每年同月同日重複
+            <input type="checkbox" ${isBday ? (ev.yearly !== false ? 'checked' : '') : ev.yearly ? 'checked' : ''} data-cal-yearly="${realIdx}" /> 每年同月同日重複
           </label>
         `;
         listWrap.appendChild(card);
@@ -1619,15 +1734,56 @@ const bootApp = () => {
 
     $('adminCalSelect').onchange = (e) => {
       activeAdminCalKey = e.target.value;
+      adminCalCatFilter = 'ALL';
+      adminCalSearch = '';
       renderAdminCalendarForm();
     };
+
+    $('adminToggleBatchCalBtn').onclick = () => {
+      adminCalBatchOpen = !adminCalBatchOpen;
+      renderAdminCalendarForm();
+    };
+
+    if ($('adminRunBatchCalBtn')) {
+      $('adminRunBatchCalBtn').onclick = () => {
+        const raw = $('adminCalBatchText')?.value || '';
+        const parsed = parseBatchCalendarLines(raw, isBday);
+        if (!parsed.length) {
+          showToast('⚠️ 格式不符，請確認每行至少有「日期 | 名稱」');
+          return;
+        }
+        draftData.calendarEvents[activeAdminCalKey].unshift(...parsed);
+        adminCalBatchOpen = false;
+        renderAdminCalendarForm();
+        showToast(`✅ 已批次匯入 ${parsed.length} 筆資料`);
+      };
+    }
+
+    $('adminCalSearchInput').oninput = (e) => {
+      adminCalSearch = e.target.value;
+      const pos = e.target.selectionStart;
+      renderAdminCalendarForm();
+      const nextInp = $('adminCalSearchInput');
+      if (nextInp) {
+        nextInp.focus();
+        nextInp.setSelectionRange(pos, pos);
+      }
+    };
+
+    if ($('adminCalCatFilter')) {
+      $('adminCalCatFilter').onchange = (e) => {
+        adminCalCatFilter = e.target.value;
+        renderAdminCalendarForm();
+      };
+    }
 
     $('adminAddCalEventBtn').onclick = () => {
       const now = new Date();
       const todayStr = toDateStr(now.getFullYear(), now.getMonth() + 1, now.getDate());
+      adminCalSearch = '';
       draftData.calendarEvents[activeAdminCalKey].unshift({
         dateStr: todayStr,
-        category: isBday ? 'jpop' : '',
+        category: isBday ? (adminCalCatFilter !== 'ALL' ? adminCalCatFilter : 'jpop') : '',
         timeStr: '',
         title: '',
         desc: '',
@@ -1638,7 +1794,13 @@ const bootApp = () => {
 
     listWrap.querySelectorAll('[data-cal-field]').forEach((inp) => {
       const handler = (e) => {
-        draftData.calendarEvents[activeAdminCalKey][Number(e.target.dataset.idx)][e.target.dataset.calField] = e.target.value;
+        const realIdx = Number(e.target.dataset.idx);
+        const field = e.target.dataset.calField;
+        draftData.calendarEvents[activeAdminCalKey][realIdx][field] = e.target.value;
+        if (field === 'title') {
+          const heading = inp.closest('.admin-item-card')?.querySelector('.admin-card-heading');
+          if (heading) heading.textContent = `#${realIdx + 1} ${e.target.value || (isBday ? '新壽星' : '新活動')}`;
+        }
       };
       inp.oninput = handler;
       inp.onchange = handler;
@@ -1682,9 +1844,14 @@ const bootApp = () => {
     });
   };
 
-  const openAdminEditor = (defaultTab = 'slides') => {
+  const openAdminEditor = (defaultTab = 'slides', targetCalKey = null) => {
     if (!isAdmin) return;
     ensureAdminCalendarTab();
+    if (targetCalKey) {
+      activeAdminCalKey = targetCalKey;
+      adminCalCatFilter = 'ALL';
+      adminCalSearch = '';
+    }
     const base = siteJson || {};
     draftData = JSON.parse(
       JSON.stringify({
@@ -2037,7 +2204,7 @@ const bootApp = () => {
   } catch (_) {}
 
   if (window.location.protocol.startsWith('http')) {
-    navigator.serviceWorker?.register('./sw.js?v=41').catch(() => {});
+    navigator.serviceWorker?.register('./sw.js?v=43').catch(() => {});
   }
 };
 
