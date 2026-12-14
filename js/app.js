@@ -58,9 +58,8 @@ const bootApp = () => {
 
   const cfg = window.JPMINE_CONFIG ? { ...fallbackCfg, ...window.JPMINE_CONFIG } : fallbackCfg;
   const $ = (id) => document.getElementById(id);
-  const CACHE_DATA_KEY = 'jpmine_firebase_cache_v37';
+  const CACHE_DATA_KEY = 'jpmine_firebase_cache_v38';
   const CACHE_TTL_MS = 20 * 60 * 1000;
-  const isAndroidWebView = /; wv\)/i.test(navigator.userAgent) || window.location.protocol === 'file:';
 
   const newsCache = new Map();
   let kingItems = [];
@@ -175,7 +174,7 @@ const bootApp = () => {
   const makeImg = (raw, alt, eager = false, highPriority = false) => {
     let src = normImg(raw) || cfg.fallbackLogo;
     if (src.startsWith('./data/')) {
-      src = dataBust ? `${src}?v=37&t=${dataBust}` : `${src}?v=37`;
+      src = dataBust ? `${src}?v=38&t=${dataBust}` : `${src}?v=38`;
     }
     const img = Object.assign(document.createElement('img'), {
       src,
@@ -480,25 +479,28 @@ const bootApp = () => {
     return results;
   };
 
-  const fetchHtmlViaProxy = async (targetUrl) => {
+  const fetchTextViaProxy = async (targetUrl, validator) => {
     const proxies = [
-      async (u) => {
-        const r = await fetch(`https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(u)}`, { signal: AbortSignal.timeout(10000) });
-        return r.ok ? await r.text() : '';
-      },
-      async (u) => {
-        const r = await fetch(`https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`, { signal: AbortSignal.timeout(10000) });
-        return r.ok ? await r.text() : '';
-      }
+      (u) => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`,
+      (u) => `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(u)}`,
+      (u) => `https://corsproxy.io/?${encodeURIComponent(u)}`
     ];
-    for (const fn of proxies) {
+    for (const build of proxies) {
       try {
-        const html = await fn(targetUrl);
-        if (html && html.length > 500 && html.includes('<')) return html;
+        const res = await fetch(build(targetUrl), {
+          cache: 'no-store',
+          signal: AbortSignal.timeout(10000)
+        });
+        if (!res.ok) continue;
+        const txt = await res.text();
+        if (txt && validator(txt)) return txt;
       } catch (_) {}
     }
     return '';
   };
+
+  const fetchHtmlViaProxy = (targetUrl) =>
+    fetchTextViaProxy(targetUrl, (html) => html.length > 500 && html.includes('<'));
 
   const parseGoogleSitesHtml = (html, mode, fallbackUrl) => {
     if (!html) return [];
@@ -811,74 +813,287 @@ const bootApp = () => {
     vp.addEventListener('touchcancel', finishSwipe, { passive: true });
   }
 
-  // ==================== 3. Google 日曆掛載（相容 AppMint WebView＋直開備援） ====================
-  const ensureCalendarFallbackAction = (box, calUrl, title) => {
-    if (!box || box.parentElement?.querySelector(`.cal-direct-wrap[data-for="${box.dataset.calendarKey}"]`)) return;
-    const wrap = document.createElement('div');
-    wrap.className = 'cal-direct-wrap';
-    wrap.dataset.for = box.dataset.calendarKey || '';
-    wrap.style.cssText = 'display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap;';
+  // ==================== 3. 原生 Google 日曆（.ics 解析，100% 相容 AppMint） ====================
+  const pad2 = (n) => String(n).padStart(2, '0');
+  const toDateStr = (y, m, d) => `${y}-${pad2(m)}-${pad2(d)}`;
 
-    const agendaUrl = calUrl.includes('mode=') ? calUrl : `${calUrl}&mode=AGENDA`;
-    const linkBtn = Object.assign(document.createElement('a'), {
-      href: agendaUrl,
-      target: '_blank',
-      rel: 'noopener noreferrer',
-      className: 'pill-btn',
-      textContent: `📅 開啟完整${title || '日曆'} ↗`
-    });
-    linkBtn.style.cssText = 'font-size:12px;padding:6px 12px;text-decoration:none;display:inline-flex;align-items:center;gap:4px;';
-    wrap.appendChild(linkBtn);
-    box.insertAdjacentElement('afterend', wrap);
+  const unescapeIcsText = (s = '') =>
+    String(s)
+      .replace(/\\n/gi, '\n')
+      .replace(/\\,/g, ',')
+      .replace(/\\;/g, ';')
+      .replace(/\\\\/g, '\\')
+      .trim();
+
+  const parseIcsDateTime = (rawVal = '') => {
+    const val = rawVal.trim();
+    const m = val.match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?/);
+    if (!m) return null;
+    let y = Number(m[1]);
+    let mo = Number(m[2]);
+    let d = Number(m[3]);
+    const hasTime = Boolean(m[4]);
+    let hh = hasTime ? Number(m[4]) : 0;
+    let mm = hasTime ? Number(m[5]) : 0;
+    const isUtc = m[7] === 'Z';
+
+    if (hasTime && isUtc) {
+      const dt = new Date(Date.UTC(y, mo - 1, d, hh + 8, mm, 0));
+      y = dt.getUTCFullYear();
+      mo = dt.getUTCMonth() + 1;
+      d = dt.getUTCDate();
+      hh = dt.getUTCHours();
+      mm = dt.getUTCMinutes();
+    }
+
+    return {
+      y,
+      m: mo,
+      d,
+      dateStr: toDateStr(y, mo, d),
+      isAllDay: !hasTime,
+      timeStr: hasTime ? `${pad2(hh)}:${pad2(mm)}` : '全天'
+    };
   };
 
-  const mountCalendar = (box) => {
+  const parseIcsEvents = (icsText = '') => {
+    if (!icsText || !icsText.includes('BEGIN:VCALENDAR')) return [];
+    const unfolded = icsText.replace(/\r?\n[ \t]/g, '');
+    const lines = unfolded.split(/\r?\n/);
+    const nowYear = new Date().getFullYear();
+    const events = [];
+    let ev = null;
+
+    for (const line of lines) {
+      if (line === 'BEGIN:VEVENT') {
+        ev = { summary: '', description: '', location: '', dtstart: '', dtend: '', rrule: '' };
+        continue;
+      }
+      if (line === 'END:VEVENT') {
+        if (ev && ev.dtstart && ev.summary) {
+          const start = parseIcsDateTime(ev.dtstart);
+          if (start) {
+            const baseItem = {
+              title: unescapeIcsText(ev.summary),
+              desc: unescapeIcsText(ev.description),
+              location: unescapeIcsText(ev.location),
+              isAllDay: start.isAllDay,
+              timeStr: start.timeStr
+            };
+
+            if (ev.rrule && ev.rrule.includes('FREQ=YEARLY')) {
+              const untilMatch = ev.rrule.match(/UNTIL=(\d{8})/);
+              const untilStr = untilMatch
+                ? `${untilMatch[1].slice(0, 4)}-${untilMatch[1].slice(4, 6)}-${untilMatch[1].slice(6, 8)}`
+                : '9999-12-31';
+              for (let yr = nowYear - 1; yr <= nowYear + 1; yr++) {
+                if (yr < start.y) continue;
+                const dStr = toDateStr(yr, start.m, start.d);
+                if (dStr <= untilStr) {
+                  events.push({ ...baseItem, dateStr: dStr });
+                }
+              }
+            } else if (ev.rrule && ev.rrule.includes('FREQ=MONTHLY')) {
+              const untilMatch = ev.rrule.match(/UNTIL=(\d{8})/);
+              const untilStr = untilMatch
+                ? `${untilMatch[1].slice(0, 4)}-${untilMatch[1].slice(4, 6)}-${untilMatch[1].slice(6, 8)}`
+                : '9999-12-31';
+              for (let offset = -6; offset <= 12; offset++) {
+                const dt = new Date(nowYear, new Date().getMonth() + offset, start.d);
+                const dStr = toDateStr(dt.getFullYear(), dt.getMonth() + 1, dt.getDate());
+                if (dStr >= start.dateStr && dStr <= untilStr) {
+                  events.push({ ...baseItem, dateStr: dStr });
+                }
+              }
+            } else {
+              events.push({ ...baseItem, dateStr: start.dateStr });
+            }
+          }
+        }
+        ev = null;
+        continue;
+      }
+      if (!ev) continue;
+
+      const colonIdx = line.indexOf(':');
+      if (colonIdx < 0) continue;
+      const propKey = line.slice(0, colonIdx).split(';')[0].toUpperCase();
+      const propVal = line.slice(colonIdx + 1);
+
+      if (propKey === 'SUMMARY') ev.summary = propVal;
+      else if (propKey === 'DESCRIPTION') ev.description = propVal;
+      else if (propKey === 'LOCATION') ev.location = propVal;
+      else if (propKey === 'DTSTART') ev.dtstart = propVal;
+      else if (propKey === 'DTEND') ev.dtend = propVal;
+      else if (propKey === 'RRULE') ev.rrule = propVal;
+    }
+
+    return events.sort((a, b) => a.dateStr.localeCompare(b.dateStr) || a.timeStr.localeCompare(b.timeStr));
+  };
+
+  const renderNativeCalendarWidget = (box, calKey, calUrl, title, events, isLoading = false, hasError = false) => {
+    const today = new Date();
+    const todayStr = toDateStr(today.getFullYear(), today.getMonth() + 1, today.getDate());
+
+    if (!box._calState) {
+      box._calState = {
+        year: today.getFullYear(),
+        month: today.getMonth() + 1,
+        selectedDate: ''
+      };
+    }
+
+    const st = box._calState;
+    const monthPrefix = `${st.year}-${pad2(st.month)}`;
+    const monthEvents = events.filter((e) => e.dateStr.startsWith(monthPrefix));
+    const eventDaysSet = new Set(monthEvents.map((e) => e.dateStr));
+
+    const firstWeekday = new Date(st.year, st.month - 1, 1).getDay();
+    const daysInMonth = new Date(st.year, st.month, 0).getDate();
+
+    let cellsHtml = '';
+    for (let i = 0; i < firstWeekday; i++) {
+      cellsHtml += `<div class="jp-cal-day is-empty"></div>`;
+    }
+    for (let d = 1; d <= daysInMonth; d++) {
+      const dStr = toDateStr(st.year, st.month, d);
+      const hasEv = eventDaysSet.has(dStr);
+      const isToday = dStr === todayStr;
+      const isSel = st.selectedDate === dStr;
+      cellsHtml += `<button type="button" class="jp-cal-day ${hasEv ? 'has-event' : ''} ${isToday ? 'is-today' : ''} ${isSel ? 'is-selected' : ''}" data-cal-day="${dStr}"><span>${d}</span>${hasEv ? '<span class="jp-cal-dot"></span>' : ''}</button>`;
+    }
+
+    const visibleEvents = st.selectedDate
+      ? monthEvents.filter((e) => e.dateStr === st.selectedDate)
+      : monthEvents;
+
+    let listHtml = '';
+    if (isLoading && !events.length) {
+      listHtml = `<div class="jp-cal-empty-msg">⏳ 正在同步「${escHtml(title || 'Google 日曆')}」行程...</div>`;
+    } else if (visibleEvents.length) {
+      listHtml = visibleEvents
+        .map(
+          (ev) => `
+          <div class="jp-cal-event-item">
+            <div class="jp-cal-event-date">📅 ${escHtml(ev.dateStr)} ・ ${escHtml(ev.timeStr)}${ev.location ? ` ・ 📍${escHtml(ev.location)}` : ''}</div>
+            <div class="jp-cal-event-title">${escHtml(ev.title)}</div>
+            ${ev.desc ? `<div class="jp-cal-event-desc">${escHtml(ev.desc)}</div>` : ''}
+          </div>`
+        )
+        .join('');
+    } else if (hasError && !events.length) {
+      listHtml = `<div class="jp-cal-empty-msg">⚠️ 暫時無法自動讀取日曆資料（請確認 Google 日曆已設為「公開」），可點擊右下角開啟原日曆。</div>`;
+    } else {
+      listHtml = `<div class="jp-cal-empty-msg">${st.selectedDate ? `${escHtml(st.selectedDate)} 無排定行程` : `${st.year}年${st.month}月尚無排定行程`}</div>`;
+    }
+
+    const agendaUrl = calUrl.includes('mode=') ? calUrl : `${calUrl}&mode=AGENDA`;
+
+    box.innerHTML = `
+      <div class="jp-cal-widget">
+        <div class="jp-cal-header">
+          <span class="jp-cal-month-title">${st.year} 年 ${st.month} 月</span>
+          <div class="jp-cal-nav-group">
+            <button type="button" class="jp-cal-nav-btn" data-cal-act="prev">◀ 上月</button>
+            <button type="button" class="jp-cal-nav-btn" data-cal-act="today">今天</button>
+            <button type="button" class="jp-cal-nav-btn" data-cal-act="next">下月 ▶</button>
+          </div>
+        </div>
+        <div class="jp-cal-weekdays">
+          <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
+        </div>
+        <div class="jp-cal-days">${cellsHtml}</div>
+        <div class="jp-cal-events">
+          <div class="jp-cal-events-bar">
+            <span>${st.selectedDate ? `📌 ${escHtml(st.selectedDate)} 行程` : `📋 本月行程（共 ${monthEvents.length} 項）`}</span>
+            ${st.selectedDate ? `<button type="button" class="jp-cal-nav-btn" data-cal-act="clear-day">顯示整月</button>` : ''}
+          </div>
+          ${listHtml}
+        </div>
+        <div class="jp-cal-footer">
+          <a class="jp-cal-nav-btn" href="${escAttr(agendaUrl)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">📅 開啟 Google 日曆 ↗</a>
+        </div>
+      </div>
+    `;
+
+    box.querySelector('[data-cal-act="prev"]')?.addEventListener('click', () => {
+      st.selectedDate = '';
+      if (st.month === 1) { st.year -= 1; st.month = 12; }
+      else st.month -= 1;
+      renderNativeCalendarWidget(box, calKey, calUrl, title, events, false, hasError);
+    });
+
+    box.querySelector('[data-cal-act="next"]')?.addEventListener('click', () => {
+      st.selectedDate = '';
+      if (st.month === 12) { st.year += 1; st.month = 1; }
+      else st.month += 1;
+      renderNativeCalendarWidget(box, calKey, calUrl, title, events, false, hasError);
+    });
+
+    box.querySelector('[data-cal-act="today"]')?.addEventListener('click', () => {
+      const now = new Date();
+      st.year = now.getFullYear();
+      st.month = now.getMonth() + 1;
+      st.selectedDate = '';
+      renderNativeCalendarWidget(box, calKey, calUrl, title, events, false, hasError);
+    });
+
+    box.querySelector('[data-cal-act="clear-day"]')?.addEventListener('click', () => {
+      st.selectedDate = '';
+      renderNativeCalendarWidget(box, calKey, calUrl, title, events, false, hasError);
+    });
+
+    box.querySelectorAll('[data-cal-day]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const clicked = btn.dataset.calDay;
+        st.selectedDate = st.selectedDate === clicked ? '' : clicked;
+        renderNativeCalendarWidget(box, calKey, calUrl, title, events, false, hasError);
+      });
+    });
+  };
+
+  const mountNativeCalendar = async (box) => {
     if (!box || box.dataset.loaded) return;
     const calKey = box.dataset.calendarKey;
     const calUrl = cfg.calendars[calKey];
+    const title = box.dataset.title || 'Google 日曆';
     if (!calUrl) return;
 
     box.dataset.loaded = '1';
-    if (!box.style.minHeight) box.style.minHeight = '360px';
+    const calCacheKey = `jpmine_cal_ics_v38_${calKey}`;
+    let cachedEvents = [];
+    try {
+      const saved = JSON.parse(localStorage.getItem(calCacheKey) || 'null');
+      if (Array.isArray(saved?.events)) cachedEvents = saved.events;
+    } catch (_) {}
 
-    const clearMask = () => box.querySelector('.skeleton-loader')?.remove();
-    const iframe = Object.assign(document.createElement('iframe'), {
-      src: calUrl,
-      title: box.dataset.title || 'Google 日曆',
-      loading: isAndroidWebView ? 'eager' : 'lazy',
-      referrerPolicy: 'no-referrer-when-downgrade'
-    });
-    iframe.style.cssText = 'width:100%;height:100%;min-height:360px;border:0;display:block;';
-    iframe.onload = clearMask;
-    iframe.onerror = () => {
-      clearMask();
-      box.innerHTML = `<div class="empty-state-card"><p>目前 App 內嵌元件無法直接顯示 Google 日曆，請點擊下方按鈕以瀏覽器開啟。</p><a class="fallback-cta-btn pill-btn" href="${escAttr(calUrl)}&mode=AGENDA" target="_blank" rel="noopener noreferrer">開啟${escHtml(box.dataset.title || 'Google 日曆')} ↗</a></div>`;
-    };
-    setTimeout(clearMask, 3000);
-    box.appendChild(iframe);
-    ensureCalendarFallbackAction(box, calUrl, box.dataset.title);
+    renderNativeCalendarWidget(box, calKey, calUrl, title, cachedEvents, true, false);
+
+    let calSrc = '';
+    try {
+      calSrc = new URL(calUrl).searchParams.get('src') || '';
+    } catch (_) {}
+
+    if (!calSrc) {
+      renderNativeCalendarWidget(box, calKey, calUrl, title, cachedEvents, false, true);
+      return;
+    }
+
+    const icsUrl = `https://calendar.google.com/calendar/ical/${encodeURIComponent(calSrc)}/public/basic.ics`;
+    const icsText = await fetchTextViaProxy(icsUrl, (t) => t.includes('BEGIN:VCALENDAR'));
+
+    if (icsText) {
+      const parsed = parseIcsEvents(icsText);
+      try {
+        localStorage.setItem(calCacheKey, JSON.stringify({ events: parsed, updatedAt: Date.now() }));
+      } catch (_) {}
+      renderNativeCalendarWidget(box, calKey, calUrl, title, parsed, false, false);
+    } else {
+      renderNativeCalendarWidget(box, calKey, calUrl, title, cachedEvents, false, cachedEvents.length === 0);
+    }
   };
 
-  const lazyFrames = [...document.querySelectorAll('.lazy-frame')];
-  if (isAndroidWebView) {
-    lazyFrames.forEach(mountCalendar);
-  } else if ('IntersectionObserver' in window && lazyFrames.length) {
-    const calObserver = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            mountCalendar(entry.target);
-            calObserver.unobserve(entry.target);
-          }
-        });
-      },
-      { rootMargin: '160px 0px' }
-    );
-    lazyFrames.forEach((box) => calObserver.observe(box));
-    setTimeout(() => lazyFrames.forEach(mountCalendar), 1800);
-  } else {
-    setTimeout(() => lazyFrames.forEach(mountCalendar), 1000);
-  }
+  document.querySelectorAll('.lazy-frame').forEach(mountNativeCalendar);
 
   // ==================== 4. 新聞與人氣王渲染 ====================
   const newsTabs = document.querySelectorAll('.sub-tab');
@@ -1228,7 +1443,7 @@ const bootApp = () => {
       const card = document.createElement('div');
       card.className = 'admin-item-card';
       const previewSrc = s.image.startsWith('./data/')
-        ? (dataBust ? `${s.image}?v=37&t=${dataBust}` : `${s.image}?v=37`)
+        ? (dataBust ? `${s.image}?v=38&t=${dataBust}` : `${s.image}?v=38`)
         : s.image;
 
       card.innerHTML = `
@@ -1758,7 +1973,7 @@ const bootApp = () => {
 
   runWhenIdle(() => ensureFirebaseReady(), 1200);
   if (window.location.protocol.startsWith('http')) {
-    navigator.serviceWorker?.register('./sw.js?v=37').catch(() => {});
+    navigator.serviceWorker?.register('./sw.js?v=38').catch(() => {});
   }
 };
 
