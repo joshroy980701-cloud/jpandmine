@@ -52,8 +52,8 @@ const bootApp = () => {
 
   const cfg = window.JPMINE_CONFIG ? { ...fallbackCfg, ...window.JPMINE_CONFIG } : fallbackCfg;
   const $ = (id) => document.getElementById(id);
-  const CACHE_DATA_KEY = 'jpmine_firebase_cache_v40';
-  const CACHE_TTL_MS = 20 * 60 * 1000;
+  const CACHE_DATA_KEY = 'jpmine_firebase_cache_v41';
+  const ADMIN_HINT_KEY = 'jpmine_was_admin';
 
   const BIRTHDAY_CATS = {
     jpop: { key: 'jpop', icon: '🟦', label: 'J-POP 藝人' },
@@ -75,23 +75,16 @@ const bootApp = () => {
   let lastPullError = '';
   let toastTimer = null;
 
-  let fbCtx = { ready: false, auth: null, db: null, fns: null, error: '' };
-  let firebaseInitPromise = null;
-
-  const runWhenIdle = (fn, timeout = 1200) => {
-    if ('requestIdleCallback' in window) {
-      window.requestIdleCallback(() => fn(), { timeout });
-    } else {
-      setTimeout(fn, Math.min(timeout, 600));
-    }
-  };
+  let fbCtx = { ready: false, authReady: false, app: null, auth: null, db: null, fns: null, error: '' };
+  let firestoreInitPromise = null;
+  let authInitPromise = null;
 
   const escAttr = (s = '') =>
     String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const escHtml = (s = '') =>
     String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-  const showToast = (msg, duration = 2600) => {
+  const showToast = (msg, duration = 2400) => {
     if (!msg) return;
     let el = document.querySelector('.jp-toast');
     if (!el) {
@@ -138,8 +131,7 @@ const bootApp = () => {
 
   const isValidContentImage = (raw = '') => {
     const url = normImg(raw);
-    if (!url) return false;
-    if (url.includes('日麥商標')) return false;
+    if (!url || url.includes('日麥商標')) return false;
     return true;
   };
 
@@ -175,7 +167,7 @@ const bootApp = () => {
   const makeImg = (raw, alt, eager = false, highPriority = false) => {
     let src = normImg(raw) || cfg.fallbackLogo;
     if (src.startsWith('./data/')) {
-      src = dataBust ? `${src}?v=40&t=${dataBust}` : `${src}?v=40`;
+      src = dataBust ? `${src}?v=41&t=${dataBust}` : `${src}?v=41`;
     }
     const img = Object.assign(document.createElement('img'), {
       src,
@@ -205,7 +197,7 @@ const bootApp = () => {
     return img;
   };
 
-  // ==================== 原網站（Google Sites）抓取與解析引擎 ====================
+  // ==================== 原網站（Google Sites）按需抓取引擎 ====================
   const NAV_NOISE = new Set([
     '日麥共同娛樂', '首頁', '日麥歷年新聞', '動漫', 'J-POP', '關於日麥',
     '日麥盃人氣王', '得獎名單', '得獎名單🏆', '表單區', 'More',
@@ -215,8 +207,7 @@ const bootApp = () => {
 
   const isNoiseLine = (s = '') => {
     const t = s.trim();
-    if (!t) return true;
-    if (NAV_NOISE.has(t)) return true;
+    if (!t || NAV_NOISE.has(t)) return true;
     if (/^(Search this site|Skip to|Report abuse|Page details|Page updated|More)$/i.test(t)) return true;
     if (/社群媒體帳號連結|歡迎追蹤/.test(t)) return true;
     return false;
@@ -237,7 +228,7 @@ const bootApp = () => {
     try {
       const res = await fetch(`https://r.jina.ai/${targetUrl}`, {
         cache: 'no-store',
-        signal: AbortSignal.timeout(14000)
+        signal: AbortSignal.timeout(12000)
       });
       if (!res.ok) return '';
       const text = await res.text();
@@ -322,8 +313,7 @@ const bootApp = () => {
 
     for (let i = 0; i < expandedLines.length; i++) {
       let line = expandedLines[i].trim();
-      if (!line) continue;
-      if (/^[=-]{3,}$/.test(line)) continue;
+      if (!line || /^[=-]{3,}$/.test(line)) continue;
       if (/社群媒體帳號連結|歡迎追蹤|instagram\.com\/jpandmine|threads\.com\/@jpandmine/i.test(line)) continue;
 
       const nextLine = (expandedLines[i + 1] || '').trim();
@@ -459,19 +449,31 @@ const bootApp = () => {
   };
 
   const fetchHtmlViaProxy = async (targetUrl) => {
-    const proxies = [
-      (u) => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`,
-      (u) => `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(u)}`
-    ];
-    for (const build of proxies) {
-      try {
-        const res = await fetch(build(targetUrl), { cache: 'no-store', signal: AbortSignal.timeout(9000) });
-        if (!res.ok) continue;
-        const html = await res.text();
-        if (html && html.length > 500 && html.includes('<')) return html;
-      } catch (_) {}
+    try {
+      const text = await Promise.any([
+        fetch(`https://api.allorigins.win/raw?url=${encodeURIComponent(targetUrl)}`, {
+          cache: 'no-store',
+          signal: AbortSignal.timeout(8000)
+        }).then(async (r) => {
+          if (!r.ok) throw new Error('err');
+          const html = await r.text();
+          if (html.length <= 500 || !html.includes('<')) throw new Error('invalid');
+          return html;
+        }),
+        fetch(`https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(targetUrl)}`, {
+          cache: 'no-store',
+          signal: AbortSignal.timeout(8000)
+        }).then(async (r) => {
+          if (!r.ok) throw new Error('err');
+          const html = await r.text();
+          if (html.length <= 500 || !html.includes('<')) throw new Error('invalid');
+          return html;
+        })
+      ]);
+      return text;
+    } catch (_) {
+      return '';
     }
-    return '';
   };
 
   const parseGoogleSitesHtml = (html, mode, fallbackUrl) => {
@@ -634,7 +636,7 @@ const bootApp = () => {
   navBtns.forEach((b) => { b.onclick = () => switchPage(b.dataset.target); });
   if ($('headerBackBtn')) $('headerBackBtn').onclick = () => switchPage('home');
 
-  // ==================== 2. 首頁輪播 ====================
+  // ==================== 2. 首頁輪播（背景自動休眠省電） ====================
   const track = $('carouselTrack');
   const dotsWrap = $('carouselDots');
   const vp = $('carouselViewport');
@@ -658,8 +660,15 @@ const bootApp = () => {
 
   const startAuto = () => {
     clearInterval(autoTimer);
-    if (slides.length > 1) autoTimer = setInterval(() => goTo(curIdx + 1), 4500);
+    if (slides.length > 1 && !document.hidden) {
+      autoTimer = setInterval(() => goTo(curIdx + 1), 4500);
+    }
   };
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) clearInterval(autoTimer);
+    else startAuto();
+  });
 
   const renderCarousel = (list) => {
     slides = list;
@@ -672,14 +681,11 @@ const bootApp = () => {
     void track.offsetWidth;
     track.style.transition = '';
 
-    const deferredImgs = [];
     slides.forEach((s, i) => {
       const slide = document.createElement('div');
       slide.className = 'carousel-slide';
       const isFirst = i === 0;
       const img = makeImg(s.image, s.title, isFirst, isFirst);
-      if (isFirst) img.decode?.().catch(() => {});
-      else deferredImgs.push(img);
       slide.appendChild(img);
       track.appendChild(slide);
 
@@ -690,15 +696,6 @@ const bootApp = () => {
       dot.onclick = () => { goTo(i); startAuto(); };
       dotsWrap.appendChild(dot);
     });
-
-    if (deferredImgs.length) {
-      setTimeout(() => {
-        deferredImgs.forEach((img) => {
-          img.loading = 'eager';
-          img.decode?.().catch(() => {});
-        });
-      }, 800);
-    }
 
     updateCaption(0);
     startAuto();
@@ -763,7 +760,7 @@ const bootApp = () => {
     vp.addEventListener('touchcancel', finishSwipe, { passive: true });
   }
 
-  // ==================== 3. 輕量高質感原生月曆（純管理員編輯，零外部連線） ====================
+  // ==================== 3. 輕量高質感原生月曆（局部更新，零重繪閃爍） ====================
   const pad2 = (n) => String(n).padStart(2, '0');
   const toDateStr = (y, m, d) => `${y}-${pad2(m)}-${pad2(d)}`;
 
@@ -791,83 +788,10 @@ const bootApp = () => {
     return out.sort((a, b) => a.dateStr.localeCompare(b.dateStr));
   };
 
-  const renderCalendarWidget = (box) => {
-    if (!box) return;
-    const calKey = box.dataset.calendarKey || 'birthdayCalendarUrl';
-    const isBirthday = calKey === 'birthdayCalendarUrl';
-    const today = new Date();
-    const todayStr = toDateStr(today.getFullYear(), today.getMonth() + 1, today.getDate());
-
-    if (!box._calState) {
-      box._calState = {
-        year: today.getFullYear(),
-        month: today.getMonth() + 1,
-        selectedDate: '',
-        activeCategory: 'ALL'
-      };
-    }
-
-    const st = box._calState;
-    const rawList = calendarEventsData[calKey] || [];
-    const yearEvents = expandEventsForYear(rawList, st.year, isBirthday);
-    const filteredYearEvents =
-      isBirthday && st.activeCategory !== 'ALL'
-        ? yearEvents.filter((e) => e.category === st.activeCategory)
-        : yearEvents;
-
-    const monthPrefix = `${st.year}-${pad2(st.month)}`;
-    const monthEvents = filteredYearEvents.filter((e) => e.dateStr.startsWith(monthPrefix));
-
-    // O(1) 日期索引表，避免渲染 31 天時重複掃描陣列
-    const dayCatMap = new Map();
-    for (const ev of monthEvents) {
-      if (!dayCatMap.has(ev.dateStr)) dayCatMap.set(ev.dateStr, new Set());
-      dayCatMap.get(ev.dateStr).add(ev.category || 'default');
-    }
-
-    const firstWeekday = new Date(st.year, st.month - 1, 1).getDay();
-    const daysInMonth = new Date(st.year, st.month, 0).getDate();
-
-    let cellsHtml = '';
-    for (let i = 0; i < firstWeekday; i++) {
-      cellsHtml += `<div class="jp-cal-day is-empty"></div>`;
-    }
-    for (let d = 1; d <= daysInMonth; d++) {
-      const dStr = toDateStr(st.year, st.month, d);
-      const catsOnDay = dayCatMap.get(dStr);
-      const hasEv = Boolean(catsOnDay && catsOnDay.size > 0);
-      const isToday = dStr === todayStr;
-      const isSel = st.selectedDate === dStr;
-
-      let dotsHtml = '';
-      if (hasEv) {
-        const dots = [...catsOnDay]
-          .slice(0, 3)
-          .map((c) => `<span class="jp-cal-dot ${c !== 'default' ? `cat-${c}` : ''}"></span>`)
-          .join('');
-        dotsHtml = `<span class="jp-cal-dots">${dots}</span>`;
-      }
-
-      cellsHtml += `<button type="button" class="jp-cal-day ${hasEv ? 'has-event' : ''} ${isToday ? 'is-today' : ''} ${isSel ? 'is-selected' : ''}" data-cal-day="${dStr}"><span>${d}</span>${dotsHtml}</button>`;
-    }
-
+  const buildCalendarEventsHtml = (st, monthEvents, isBirthday) => {
     const visibleEvents = st.selectedDate
       ? monthEvents.filter((e) => e.dateStr === st.selectedDate)
       : monthEvents;
-
-    let filterHtml = '';
-    if (isBirthday) {
-      const pills = [
-        { key: 'ALL', text: '全部' },
-        ...Object.values(BIRTHDAY_CATS).map((c) => ({ key: c.key, text: `${c.icon} ${c.label}` }))
-      ];
-      filterHtml = `<div class="jp-cal-filter-bar">${pills
-        .map(
-          (p) =>
-            `<button type="button" class="jp-cal-tag-pill ${st.activeCategory === p.key ? 'active' : ''}" data-cal-tag="${p.key}">${p.text}</button>`
-        )
-        .join('')}</div>`;
-    }
 
     let listHtml = '';
     if (visibleEvents.length) {
@@ -901,6 +825,101 @@ const bootApp = () => {
       ? `📌 ${escHtml(st.selectedDate)} ${isBirthday ? '當日壽星' : '當日活動'}`
       : `📋 ${st.month} 月${isBirthday ? '壽星名單' : '活動行程'}（共 ${monthEvents.length} 項）`;
 
+    return `
+      <div class="jp-cal-events-bar">
+        <span>${barLabel}</span>
+        ${st.selectedDate ? `<button type="button" class="jp-cal-nav-btn" data-cal-act="clear-day">顯示整月</button>` : ''}
+      </div>
+      ${listHtml}
+    `;
+  };
+
+  const updateCalendarSelectionOnly = (box) => {
+    const st = box._calState;
+    const isBirthday = box.dataset.calendarKey === 'birthdayCalendarUrl';
+    box.querySelectorAll('[data-cal-day]').forEach((btn) => {
+      btn.classList.toggle('is-selected', btn.dataset.calDay === st.selectedDate);
+    });
+    const eventsPane = box.querySelector('.jp-cal-events');
+    if (eventsPane) {
+      eventsPane.innerHTML = buildCalendarEventsHtml(st, box._monthEvents || [], isBirthday);
+    }
+  };
+
+  const renderCalendarWidget = (box) => {
+    if (!box) return;
+    const calKey = box.dataset.calendarKey || 'birthdayCalendarUrl';
+    const isBirthday = calKey === 'birthdayCalendarUrl';
+    const today = new Date();
+    const todayStr = toDateStr(today.getFullYear(), today.getMonth() + 1, today.getDate());
+
+    if (!box._calState) {
+      box._calState = {
+        year: today.getFullYear(),
+        month: today.getMonth() + 1,
+        selectedDate: '',
+        activeCategory: 'ALL'
+      };
+    }
+
+    const st = box._calState;
+    const rawList = calendarEventsData[calKey] || [];
+    const yearEvents = expandEventsForYear(rawList, st.year, isBirthday);
+    const filteredYearEvents =
+      isBirthday && st.activeCategory !== 'ALL'
+        ? yearEvents.filter((e) => e.category === st.activeCategory)
+        : yearEvents;
+
+    const monthPrefix = `${st.year}-${pad2(st.month)}`;
+    const monthEvents = filteredYearEvents.filter((e) => e.dateStr.startsWith(monthPrefix));
+    box._monthEvents = monthEvents;
+
+    const dayCatMap = new Map();
+    for (const ev of monthEvents) {
+      if (!dayCatMap.has(ev.dateStr)) dayCatMap.set(ev.dateStr, new Set());
+      dayCatMap.get(ev.dateStr).add(ev.category || 'default');
+    }
+
+    const firstWeekday = new Date(st.year, st.month - 1, 1).getDay();
+    const daysInMonth = new Date(st.year, st.month, 0).getDate();
+
+    let cellsHtml = '';
+    for (let i = 0; i < firstWeekday; i++) {
+      cellsHtml += `<div class="jp-cal-day is-empty"></div>`;
+    }
+    for (let d = 1; d <= daysInMonth; d++) {
+      const dStr = toDateStr(st.year, st.month, d);
+      const catsOnDay = dayCatMap.get(dStr);
+      const hasEv = Boolean(catsOnDay && catsOnDay.size > 0);
+      const isToday = dStr === todayStr;
+      const isSel = st.selectedDate === dStr;
+
+      let dotsHtml = '';
+      if (hasEv) {
+        const dots = [...catsOnDay]
+          .slice(0, 3)
+          .map((c) => `<span class="jp-cal-dot ${c !== 'default' ? `cat-${c}` : ''}"></span>`)
+          .join('');
+        dotsHtml = `<span class="jp-cal-dots">${dots}</span>`;
+      }
+
+      cellsHtml += `<button type="button" class="jp-cal-day ${hasEv ? 'has-event' : ''} ${isToday ? 'is-today' : ''} ${isSel ? 'is-selected' : ''}" data-cal-day="${dStr}"><span>${d}</span>${dotsHtml}</button>`;
+    }
+
+    let filterHtml = '';
+    if (isBirthday) {
+      const pills = [
+        { key: 'ALL', text: '全部' },
+        ...Object.values(BIRTHDAY_CATS).map((c) => ({ key: c.key, text: `${c.icon} ${c.label}` }))
+      ];
+      filterHtml = `<div class="jp-cal-filter-bar">${pills
+        .map(
+          (p) =>
+            `<button type="button" class="jp-cal-tag-pill ${st.activeCategory === p.key ? 'active' : ''}" data-cal-tag="${p.key}">${p.text}</button>`
+        )
+        .join('')}</div>`;
+    }
+
     box.innerHTML = `
       <div class="jp-cal-widget">
         ${filterHtml}
@@ -916,17 +935,10 @@ const bootApp = () => {
           <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
         </div>
         <div class="jp-cal-days">${cellsHtml}</div>
-        <div class="jp-cal-events">
-          <div class="jp-cal-events-bar">
-            <span>${barLabel}</span>
-            ${st.selectedDate ? `<button type="button" class="jp-cal-nav-btn" data-cal-act="clear-day">顯示整月</button>` : ''}
-          </div>
-          ${listHtml}
-        </div>
+        <div class="jp-cal-events">${buildCalendarEventsHtml(st, monthEvents, isBirthday)}</div>
       </div>
     `;
 
-    // 單一事件委派（減少記憶體與 DOM 監聽器數量）
     if (!box._calDelegated) {
       box._calDelegated = true;
       box.addEventListener('click', (e) => {
@@ -942,6 +954,11 @@ const bootApp = () => {
         const actBtn = e.target.closest('[data-cal-act]');
         if (actBtn) {
           const act = actBtn.dataset.calAct;
+          if (act === 'clear-day') {
+            st.selectedDate = '';
+            updateCalendarSelectionOnly(box);
+            return;
+          }
           if (act === 'prev') {
             st.selectedDate = '';
             if (st.month === 1) { st.year -= 1; st.month = 12; }
@@ -955,8 +972,6 @@ const bootApp = () => {
             st.year = now.getFullYear();
             st.month = now.getMonth() + 1;
             st.selectedDate = '';
-          } else if (act === 'clear-day') {
-            st.selectedDate = '';
           }
           renderCalendarWidget(box);
           return;
@@ -966,7 +981,7 @@ const bootApp = () => {
         if (dayBtn) {
           const clicked = dayBtn.dataset.calDay;
           st.selectedDate = st.selectedDate === clicked ? '' : clicked;
-          renderCalendarWidget(box);
+          updateCalendarSelectionOnly(box);
         }
       });
     }
@@ -994,7 +1009,7 @@ const bootApp = () => {
     }
 
     if (!items.length) {
-      const msg = lastPullError || '尚未建立此分類文章，可直接前往官方原網頁查看。';
+      const msg = lastPullError || '尚未建立此分類文章，可點擊右上角「↻」同步或前往官方原網頁查看。';
       pane.innerHTML = `<div class="empty-state-card"><p>${escHtml(msg)}</p><a class="fallback-cta-btn pill-btn" href="${fallbackUrl}" target="_blank" rel="noopener noreferrer">前往原網頁 ↗</a></div>`;
       return;
     }
@@ -1012,7 +1027,6 @@ const bootApp = () => {
     }
 
     pane.innerHTML = '';
-    let staggerIdx = 0;
 
     (selMonth === 'ALL' ? months : [selMonth]).forEach((m) => {
       const list = items.filter((it) => it.month === m);
@@ -1028,7 +1042,6 @@ const bootApp = () => {
       list.forEach((it) => {
         const card = document.createElement('article');
         card.className = 'news-media-card';
-        card.style.setProperty('--stagger-idx', Math.min(staggerIdx++, 8));
 
         if (isValidContentImage(it.image)) {
           const thumb = document.createElement('div');
@@ -1079,10 +1092,9 @@ const bootApp = () => {
 
     const grid = document.createElement('div');
     grid.className = 'king-showcase-grid';
-    list.forEach((it, idx) => {
+    list.forEach((it) => {
       const card = document.createElement('article');
       card.className = 'king-award-card';
-      card.style.setProperty('--stagger-idx', Math.min(idx, 8));
 
       if (isValidContentImage(it.image)) {
         const thumb = document.createElement('div');
@@ -1196,7 +1208,7 @@ const bootApp = () => {
     if (force) {
       await autoSyncFromOriginalSite(true, [key]);
     } else if (!(newsCache.get(key)?.length)) {
-      autoSyncFromOriginalSite(false, [key, 'king', 'anime', 'jpop', 'about'].filter((v, i, a) => a.indexOf(v) === i));
+      autoSyncFromOriginalSite(false, [key]);
     }
     renderNews(key);
   };
@@ -1209,7 +1221,7 @@ const bootApp = () => {
     if (force) {
       await autoSyncFromOriginalSite(true, ['king']);
     } else if (!kingItems.length) {
-      autoSyncFromOriginalSite(false, ['king', 'anime', 'jpop', 'about']);
+      autoSyncFromOriginalSite(false, ['king']);
     }
     renderKing();
   };
@@ -1218,21 +1230,13 @@ const bootApp = () => {
   if (tpSel) tpSel.onchange = renderKing;
   if ($('kingRefreshBtn')) $('kingRefreshBtn').onclick = () => loadKing(true);
 
-  let isCacheFresh = false;
+  // 立即從本機快取還原首屏資料（0ms）
   try {
     const cached = JSON.parse(localStorage.getItem(CACHE_DATA_KEY) || 'null');
-    if (cached) {
-      isCacheFresh = Boolean(cached._cachedAt && Date.now() - cached._cachedAt < CACHE_TTL_MS);
-      applySiteContent(cached, false);
-    } else {
-      renderCarousel(cfg.defaultSlides);
-    }
+    if (cached) applySiteContent(cached, false);
+    else renderCarousel(cfg.defaultSlides);
   } catch (_) {
     renderCarousel(cfg.defaultSlides);
-  }
-
-  if (!isCacheFresh) {
-    runWhenIdle(() => autoSyncFromOriginalSite(false, ['anime', 'king', 'jpop', 'about']), 2500);
   }
 
   // ==================== 5. 管理員介面與日曆後台編輯 ====================
@@ -1338,7 +1342,7 @@ const bootApp = () => {
       const card = document.createElement('div');
       card.className = 'admin-item-card';
       const previewSrc = s.image.startsWith('./data/')
-        ? (dataBust ? `${s.image}?v=40&t=${dataBust}` : `${s.image}?v=40`)
+        ? (dataBust ? `${s.image}?v=41&t=${dataBust}` : `${s.image}?v=41`)
         : s.image;
 
       card.innerHTML = `
@@ -1789,7 +1793,7 @@ const bootApp = () => {
   if ($('adminTriggerBtn')) {
     $('adminTriggerBtn').onclick = () => {
       if (isAdmin) return openAdminEditor('slides');
-      ensureFirebaseReady();
+      ensureAuthReady();
       if ($('loginStatusMsg')) $('loginStatusMsg').style.display = 'none';
       if ($('adminLoginEmail') && cfg.adminEmail && !cfg.adminEmail.includes('你的管理員信箱')) {
         $('adminLoginEmail').value = cfg.adminEmail;
@@ -1839,7 +1843,8 @@ const bootApp = () => {
   }
 
   const logoutAdmin = async () => {
-    if (fbCtx.ready && fbCtx.auth) await fbCtx.fns.signOut(fbCtx.auth).catch(() => {});
+    if (fbCtx.authReady && fbCtx.auth) await fbCtx.fns.signOut(fbCtx.auth).catch(() => {});
+    try { localStorage.removeItem(ADMIN_HINT_KEY); } catch (_) {}
     isAdmin = false;
     currentAdminUser = null;
     applyAdminUiState();
@@ -1857,9 +1862,9 @@ const bootApp = () => {
 
       submitBtn.disabled = true;
       submitBtn.textContent = '連線驗證中...';
-      await ensureFirebaseReady();
+      await ensureAuthReady();
 
-      if (!fbCtx.ready || !fbCtx.auth) {
+      if (!fbCtx.authReady || !fbCtx.auth) {
         submitBtn.disabled = false;
         submitBtn.textContent = '登入管理員模式';
         msgBox.style.display = 'block';
@@ -1884,6 +1889,7 @@ const bootApp = () => {
         const cred = await fbCtx.fns.signInWithEmailAndPassword(fbCtx.auth, email, password);
         isAdmin = true;
         currentAdminUser = { email: cred.user.email, uid: cred.user.uid };
+        try { localStorage.setItem(ADMIN_HINT_KEY, '1'); } catch (_) {}
         applyAdminUiState();
         $('adminLoginModal').style.display = 'none';
         $('adminLoginPassword').value = '';
@@ -1901,7 +1907,7 @@ const bootApp = () => {
 
   if ($('adminSavePublishBtn')) {
     $('adminSavePublishBtn').onclick = async () => {
-      await ensureFirebaseReady();
+      await ensureFirestoreReady();
       if (!isAdmin || !fbCtx.ready || !fbCtx.db) return;
       const statusEl = $('adminSaveStatus');
       const saveBtn = $('adminSavePublishBtn');
@@ -1953,10 +1959,10 @@ const bootApp = () => {
     };
   }
 
-  // ==================== 6. 首屏繪製完成後再初始化 Firebase ====================
-  const ensureFirebaseReady = () => {
-    if (firebaseInitPromise) return firebaseInitPromise;
-    firebaseInitPromise = (async () => {
+  // ==================== 6. 分層初始化 Firebase（訪客不載入 Auth 模組） ====================
+  const ensureFirestoreReady = () => {
+    if (firestoreInitPromise) return firestoreInitPromise;
+    firestoreInitPromise = (async () => {
       const hasValidFirebase =
         Boolean(cfg.firebaseConfig?.apiKey) &&
         !String(cfg.firebaseConfig.apiKey).includes('你的_API_KEY');
@@ -1967,22 +1973,42 @@ const bootApp = () => {
       }
 
       try {
-        const [appMod, authMod, dbMod] = await Promise.all([
+        const [appMod, dbMod] = await Promise.all([
           import('https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js'),
-          import('https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js'),
           import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js')
         ]);
 
         const fbApp = appMod.initializeApp(cfg.firebaseConfig);
-        const auth = authMod.getAuth(fbApp);
         const db = dbMod.getFirestore(fbApp);
-        fbCtx = {
-          ready: true,
-          auth,
-          db,
-          fns: { ...authMod, ...dbMod },
-          error: ''
-        };
+        fbCtx.app = fbApp;
+        fbCtx.db = db;
+        fbCtx.fns = { ...(fbCtx.fns || {}), ...dbMod };
+        fbCtx.ready = true;
+
+        dbMod.onSnapshot(
+          dbMod.doc(db, 'siteContent', 'main'),
+          (snap) => {
+            if (snap.exists()) applySiteContent(snap.data(), false);
+          }
+        );
+      } catch (err) {
+        fbCtx.error = `Firebase 連線失敗（請檢查網路連線）：${err.message}`;
+      }
+    })();
+    return firestoreInitPromise;
+  };
+
+  const ensureAuthReady = () => {
+    if (authInitPromise) return authInitPromise;
+    authInitPromise = (async () => {
+      await ensureFirestoreReady();
+      if (!fbCtx.app) return;
+      try {
+        const authMod = await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js');
+        const auth = authMod.getAuth(fbCtx.app);
+        fbCtx.auth = auth;
+        fbCtx.fns = { ...(fbCtx.fns || {}), ...authMod };
+        fbCtx.authReady = true;
 
         authMod.onAuthStateChanged(auth, async (user) => {
           const targetEmail = (cfg.adminEmail || '').trim().toLowerCase();
@@ -1998,23 +2024,20 @@ const bootApp = () => {
             if (user) await authMod.signOut(auth).catch(() => {});
           }
         });
-
-        dbMod.onSnapshot(
-          dbMod.doc(db, 'siteContent', 'main'),
-          (snap) => {
-            if (snap.exists()) applySiteContent(snap.data(), false);
-          }
-        );
       } catch (err) {
-        fbCtx.error = `Firebase 連線失敗（請檢查網路連線）：${err.message}`;
+        fbCtx.error = `驗證模組載入失敗：${err.message}`;
       }
     })();
-    return firebaseInitPromise;
+    return authInitPromise;
   };
 
-  runWhenIdle(() => ensureFirebaseReady(), 1200);
+  ensureFirestoreReady();
+  try {
+    if (localStorage.getItem(ADMIN_HINT_KEY) === '1') ensureAuthReady();
+  } catch (_) {}
+
   if (window.location.protocol.startsWith('http')) {
-    navigator.serviceWorker?.register('./sw.js?v=40').catch(() => {});
+    navigator.serviceWorker?.register('./sw.js?v=41').catch(() => {});
   }
 };
 
