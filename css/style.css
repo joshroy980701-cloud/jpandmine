@@ -2483,3 +2483,289 @@ body.is-carousel-resizing .lazy-frame iframe {
   align-items: center;
   gap: 8px;
 }
+/* ==========================================================================
+   日麥共同娛樂 v40 — 高質感輕量原生月曆樣式（純管理員編輯版）
+   ========================================================================== */
+.lazy-frame {
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  overflow: visible !important;
+  background: transparent !important;
+}
+
+.jp-cal-widget {
+  contain: layout style;
+  background: linear-gradient(180deg, #fff9fb 0%, #ffffff 38%);
+  border: 1px solid rgba(194, 24, 91, 0.14);
+  border-radius: 18px;
+  padding: 14px 12px;
+  box-shadow: 0 8px 22px -10px rgba(136, 14, 79, 0.14);
+}
+
+/* 分類膠囊篩選列（依圖示圓角白粉膠囊設計） */
+.jp-cal-filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid rgba(194, 24, 91, 0.08);
+  scrollbar-width: none;
+}
+.jp-cal-filter-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.jp-cal-tag-pill {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid #efd3df;
+  background: #fdf6f9;
+  color: #2b2226;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+
+.jp-cal-tag-pill:active {
+  transform: scale(0.97);
+}
+
+.jp-cal-tag-pill.active {
+  background: #ad1457;
+  border-color: #ad1457;
+  color: #ffffff;
+  box-shadow: 0 3px 10px -3px rgba(173, 20, 87, 0.45);
+}
+
+/* 月份導覽列 */
+.jp-cal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.jp-cal-month-title {
+  font-size: 15px;
+  font-weight: 800;
+  color: #880e4f;
+  letter-spacing: 0.4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.jp-cal-nav-group {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.jp-cal-nav-btn {
+  border: 1px solid rgba(173, 20, 87, 0.2);
+  background: #fff4f8;
+  color: #880e4f;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.jp-cal-nav-btn:active {
+  background: #fce4ec;
+}
+
+/* 星期與日期格子 */
+.jp-cal-weekdays,
+.jp-cal-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  text-align: center;
+}
+
+.jp-cal-weekdays {
+  margin-bottom: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #9e6b82;
+}
+
+.jp-cal-weekdays span:first-child {
+  color: #d81b60;
+}
+
+.jp-cal-weekdays span:last-child {
+  color: #5c6bc0;
+}
+
+.jp-cal-day {
+  min-height: 38px;
+  border-radius: 11px;
+  border: 1px solid transparent;
+  background: #f9f6f8;
+  color: #2d2629;
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 0;
+  cursor: pointer;
+}
+
+.jp-cal-day.is-empty {
+  background: transparent;
+  cursor: default;
+}
+
+.jp-cal-day.is-today {
+  border-color: #d81b60;
+  color: #ad1457;
+  background: #fff0f5;
+  font-weight: 800;
+}
+
+.jp-cal-day.has-event {
+  background: #fce7ef;
+  color: #880e4f;
+  font-weight: 800;
+}
+
+.jp-cal-day.is-selected {
+  background: #ad1457 !important;
+  border-color: #ad1457 !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 10px -3px rgba(173, 20, 87, 0.45);
+}
+
+.jp-cal-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2.5px;
+  margin-top: 2px;
+  height: 5px;
+}
+
+.jp-cal-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #d81b60;
+}
+
+.jp-cal-dot.cat-jpop {
+  background: #1e88e5;
+}
+
+.jp-cal-dot.cat-anime {
+  background: #f59e0b;
+}
+
+.jp-cal-dot.cat-seiyuu {
+  background: #8e24aa;
+}
+
+.jp-cal-day.is-selected .jp-cal-dot {
+  background: #ffffff !important;
+}
+
+/* 下方清單區 */
+.jp-cal-events {
+  margin-top: 12px;
+  border-top: 1px dashed rgba(173, 20, 87, 0.18);
+  padding-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.jp-cal-events-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 700;
+  color: #6d3b52;
+}
+
+.jp-cal-event-item {
+  background: #fff9fb;
+  border: 1px solid rgba(173, 20, 87, 0.1);
+  border-left: 3.5px solid #d81b60;
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+
+.jp-cal-event-item.cat-jpop {
+  border-left-color: #1e88e5;
+}
+
+.jp-cal-event-item.cat-anime {
+  border-left-color: #f59e0b;
+}
+
+.jp-cal-event-item.cat-seiyuu {
+  border-left-color: #8e24aa;
+}
+
+.jp-cal-event-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 3px;
+}
+
+.jp-cal-event-date {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #ad1457;
+  font-variant-numeric: tabular-nums;
+}
+
+.jp-cal-item-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid #efd3df;
+  background: #ffffff;
+  color: #333333;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.jp-cal-event-title {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #222222;
+  line-height: 1.4;
+}
+
+.jp-cal-event-desc {
+  font-size: 12px;
+  color: #555555;
+  margin-top: 2px;
+  line-height: 1.4;
+}
+
+.jp-cal-empty-msg {
+  font-size: 12px;
+  color: #887780;
+  text-align: center;
+  padding: 10px 4px;
+}
