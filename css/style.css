@@ -1334,3 +1334,232 @@ body {
   white-space: nowrap !important;
   overflow: visible !important;
 }
+/* ==========================================================================
+   v46 平面漸層實心按鈕、低運算消耗優化與由下往上瀑布動畫
+   ========================================================================== */
+
+/* 1. 全站降低 GPU 運算消耗：移除耗能的毛玻璃即時模糊與多層立體陰影 */
+header,
+.top-header,
+.bottom-nav,
+.nav-bar,
+.card,
+.calendar-card,
+.news-media-card,
+.king-award-card,
+.admin-item-card,
+.modal-backdrop,
+.admin-modal-backdrop,
+.jp-toast {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* 2. 平面漸層實心按鈕（主按鈕、功能按鈕、連結按鈕） */
+button,
+.pill-btn,
+.fallback-cta-btn,
+.news-media-link,
+.admin-save-btn,
+.admin-inline-edit-btn,
+.admin-upload-btn,
+#adminLoginSubmitBtn,
+#adminTriggerBtn,
+#newsRefreshBtn,
+#kingRefreshBtn,
+#headerBackBtn,
+#btnFormLink,
+#btnSiteLink,
+#btnInstagram,
+#btnThreads {
+  background: linear-gradient(135deg, #f472b6 0%, #d83b84 100%) !important;
+  color: #ffffff !important;
+  border: none !important;
+  border-radius: 999px !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.16s ease !important;
+}
+
+button:active,
+.pill-btn:active,
+.fallback-cta-btn:active,
+.news-media-link:active,
+.admin-save-btn:active,
+.admin-inline-edit-btn:active,
+.admin-upload-btn:active,
+#btnFormLink:active,
+#btnSiteLink:active,
+#btnInstagram:active,
+#btnThreads:active {
+  transform: scale(0.96) !important;
+  opacity: 0.9 !important;
+}
+
+/* 首頁社群與外部連結卡片按鈕維持白字實心漸層對比 */
+#btnFormLink *,
+#btnSiteLink *,
+#btnInstagram *,
+#btnThreads * {
+  color: #ffffff !important;
+}
+
+/* 3. 篩選標籤、分頁切換與日曆導覽按鈕（未選取淺漸層實心 / 選取深漸層實心） */
+.sub-tab,
+.month-chip,
+.jp-cal-tag-pill,
+.jp-cal-nav-btn,
+.admin-tab {
+  background: linear-gradient(135deg, #fdf2f8 0%, #fce7f3 100%) !important;
+  color: #be185d !important;
+  border: 1px solid rgba(216, 59, 132, 0.2) !important;
+  border-radius: 999px !important;
+  box-shadow: none !important;
+  transition: transform 0.15s ease, opacity 0.15s ease !important;
+}
+
+.sub-tab.active,
+.month-chip.active,
+.jp-cal-tag-pill.active,
+.admin-tab.active,
+#adminTriggerBtn.is-admin {
+  background: linear-gradient(135deg, #ec4899 0%, #be185d 100%) !important;
+  color: #ffffff !important;
+  border-color: transparent !important;
+}
+
+/* 4. 刪除、登出與關閉視窗按鈕（平面漸層實心） */
+.admin-del-btn,
+#adminLogoutFromEditorBtn {
+  background: linear-gradient(135deg, #fb7185 0%, #e11d48 100%) !important;
+  color: #ffffff !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+#closeLoginModalBtn,
+#closeEditorModalBtn,
+#carouselPrev,
+#carouselNext {
+  background: linear-gradient(135deg, #f472b6 0%, #d83b84 100%) !important;
+  color: #ffffff !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+/* 5. 日曆日期格與底部導覽列保留清爽平面互動（避免被圓形膠囊樣式覆蓋） */
+.jp-cal-day {
+  background: #fff9fc !important;
+  color: #374151 !important;
+  border-radius: 10px !important;
+  border: 1px solid rgba(216, 59, 132, 0.1) !important;
+}
+
+.jp-cal-day.is-empty {
+  background: transparent !important;
+  border-color: transparent !important;
+}
+
+.jp-cal-day.is-today {
+  background: linear-gradient(135deg, #fce7f3 0%, #fbcfe8 100%) !important;
+  color: #be185d !important;
+  font-weight: 700 !important;
+}
+
+.jp-cal-day.is-selected {
+  background: linear-gradient(135deg, #ec4899 0%, #be185d 100%) !important;
+  color: #ffffff !important;
+}
+
+.nav-item {
+  background: transparent !important;
+  color: #6b7280 !important;
+  border-radius: 14px !important;
+}
+
+.nav-item.active {
+  background: linear-gradient(135deg, #ec4899 0%, #d83b84 100%) !important;
+  color: #ffffff !important;
+}
+
+.carousel-dot {
+  background: rgba(216, 59, 132, 0.28) !important;
+  padding: 0 !important;
+}
+
+.carousel-dot.active {
+  background: linear-gradient(135deg, #ec4899 0%, #be185d 100%) !important;
+}
+
+/* 6. 保留由下往上的瀑布進場動畫（僅使用 GPU 合成屬性，極低運算消耗） */
+@keyframes jpCascadeUp {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.page-view.active .card,
+.page-view.active .calendar-card,
+.page-view.active .month-section,
+.page-view.active .news-media-card,
+.page-view.active .king-award-card,
+.jp-cal-event-item,
+.admin-item-card {
+  animation: jpCascadeUp 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* 瀑布交錯延遲（每張卡片依序遞增 35ms，流暢且不拖慢長列表） */
+.news-media-card:nth-child(1),
+.king-award-card:nth-child(1),
+.jp-cal-event-item:nth-child(1),
+.month-section:nth-child(1) { animation-delay: 0ms; }
+
+.news-media-card:nth-child(2),
+.king-award-card:nth-child(2),
+.jp-cal-event-item:nth-child(2),
+.month-section:nth-child(2) { animation-delay: 35ms; }
+
+.news-media-card:nth-child(3),
+.king-award-card:nth-child(3),
+.jp-cal-event-item:nth-child(3),
+.month-section:nth-child(3) { animation-delay: 70ms; }
+
+.news-media-card:nth-child(4),
+.king-award-card:nth-child(4),
+.jp-cal-event-item:nth-child(4),
+.month-section:nth-child(4) { animation-delay: 105ms; }
+
+.news-media-card:nth-child(5),
+.king-award-card:nth-child(5),
+.jp-cal-event-item:nth-child(5),
+.month-section:nth-child(5) { animation-delay: 140ms; }
+
+.news-media-card:nth-child(6),
+.king-award-card:nth-child(6),
+.jp-cal-event-item:nth-child(6),
+.month-section:nth-child(6) { animation-delay: 175ms; }
+
+.news-media-card:nth-child(n+7),
+.king-award-card:nth-child(n+7),
+.jp-cal-event-item:nth-child(n+7),
+.month-section:nth-child(n+7) { animation-delay: 210ms; }
+
+/* 系統開啟減少動態效果時自動停用動畫以節省電力 */
+@media (prefers-reduced-motion: reduce) {
+  .page-view.active .card,
+  .page-view.active .calendar-card,
+  .page-view.active .month-section,
+  .page-view.active .news-media-card,
+  .page-view.active .king-award-card,
+  .jp-cal-event-item,
+  .admin-item-card {
+    animation: none !important;
+  }
+}
