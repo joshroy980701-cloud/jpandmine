@@ -52,7 +52,7 @@ const bootApp = () => {
 
   const cfg = window.JPMINE_CONFIG ? { ...fallbackCfg, ...window.JPMINE_CONFIG } : fallbackCfg;
   const $ = (id) => document.getElementById(id);
-  const CACHE_DATA_KEY = 'jpmine_firebase_cache_v47';
+  const CACHE_DATA_KEY = 'jpmine_firebase_cache_v48';
   const ADMIN_HINT_KEY = 'jpmine_was_admin';
 
   const BIRTHDAY_CATS = {
@@ -74,6 +74,7 @@ const bootApp = () => {
   let isPullingSite = false;
   let lastPullError = '';
   let toastTimer = null;
+  let didAutoBackfillImages = false;
 
   let fbCtx = { ready: false, authReady: false, app: null, auth: null, db: null, fns: null, error: '' };
   let firestoreInitPromise = null;
@@ -167,7 +168,7 @@ const bootApp = () => {
   const makeImg = (raw, alt, eager = false, highPriority = false) => {
     let src = normImg(raw) || cfg.fallbackLogo;
     if (src.startsWith('./data/')) {
-      src = dataBust ? `${src}?v=47&t=${dataBust}` : `${src}?v=47`;
+      src = dataBust ? `${src}?v=48&t=${dataBust}` : `${src}?v=48`;
     }
     const img = Object.assign(document.createElement('img'), {
       src,
@@ -179,11 +180,16 @@ const bootApp = () => {
     if (highPriority) img.fetchPriority = 'high';
     if (src.includes('日麥商標.png')) img.classList.add('is-fallback-logo');
 
-    let triedProxy = false;
+    let retryStep = 0;
     img.onerror = () => {
-      if (!triedProxy && src.startsWith('http')) {
-        triedProxy = true;
+      if (retryStep === 0 && src.startsWith('http')) {
+        retryStep = 1;
         img.src = `https://wsrv.nl/?url=${encodeURIComponent(src)}&w=1200&output=jpg`;
+        return;
+      }
+      if (retryStep === 1 && src.startsWith('http')) {
+        retryStep = 2;
+        img.src = `https://images.weserv.nl/?url=${encodeURIComponent(src)}&w=1200`;
         return;
       }
       img.onerror = null;
@@ -301,16 +307,6 @@ const bootApp = () => {
       return draft;
     };
 
-    const peekNextContentLine = (startIdx) => {
-      for (let j = startIdx + 1; j < expandedLines.length; j++) {
-        const l = expandedLines[j].trim();
-        if (!l || /^[=-]{3,}$/.test(l)) continue;
-        if (isNoiseLine(l.replace(/^#{1,4}\s+/, '').replace(/\*\*/g, ''))) continue;
-        return l;
-      }
-      return '';
-    };
-
     for (let i = 0; i < expandedLines.length; i++) {
       let line = expandedLines[i].trim();
       if (!line || /^[=-]{3,}$/.test(line)) continue;
@@ -360,20 +356,9 @@ const bootApp = () => {
       if (imgMatch) {
         const imgUrl = normImg(imgMatch[1], 1200);
         if (isValidContentImage(imgUrl) && !imgUrl.includes('gstatic.com') && !imgUrl.includes('favicon')) {
-          if (draft) {
-            if (draft.image || draft.texts.length > 0) {
-              flushDraft();
-            } else if (draft.title) {
-              const upcoming = peekNextContentLine(i);
-              const upcomingClean = upcoming.replace(/^#{1,4}\s+/, '').replace(/\*\*/g, '').trim();
-              const isUpcomingNewTitle =
-                /^#{1,4}\s+/.test(upcoming) ||
-                /^\*\*.+\*\*$/.test(upcoming) ||
-                (upcomingClean.length > 0 && upcomingClean.length <= 50 && !upcoming.startsWith('!['));
-              if (isUpcomingNewTitle) {
-                flushDraft();
-              }
-            }
+          // 僅當目前草稿已有圖片時才開啟新卡片，確保標題與內文下方的圖片能正確綁定到同一篇文章
+          if (draft && draft.image) {
+            flushDraft();
           }
           const d = ensureDraft();
           d.image = imgUrl;
@@ -1113,6 +1098,51 @@ const bootApp = () => {
     pane.appendChild(grid);
   };
 
+  const backfillMissingImagesFromOriginal = async (targetCats) => {
+    if (!targetCats.length) return;
+    try {
+      const pulled = await pullOriginalSiteContent(targetCats);
+      let updatedAny = false;
+      for (const cat of targetCats) {
+        const currentList = newsCache.get(cat) || [];
+        const pulledList = pulled[cat] || [];
+        if (!currentList.length || !pulledList.length) continue;
+
+        const imgByTitle = new Map();
+        pulledList.forEach((p, idx) => {
+          if (isValidContentImage(p.image)) {
+            if (p.title) imgByTitle.set(p.title.trim(), p.image);
+            imgByTitle.set(`__idx_${idx}`, p.image);
+          }
+        });
+
+        const patched = currentList.map((item, idx) => {
+          if (isValidContentImage(item.image)) return item;
+          const found = imgByTitle.get((item.title || '').trim()) || imgByTitle.get(`__idx_${idx}`) || '';
+          if (found) {
+            updatedAny = true;
+            return { ...item, image: found };
+          }
+          return item;
+        });
+
+        if (updatedAny) newsCache.set(cat, patched);
+      }
+
+      if (updatedAny) {
+        if (siteJson?.news) {
+          ['anime', 'jpop', 'about'].forEach((k) => {
+            if (newsCache.get(k)?.length) siteJson.news[k] = newsCache.get(k);
+          });
+          try {
+            localStorage.setItem(CACHE_DATA_KEY, JSON.stringify({ ...siteJson, _cachedAt: Date.now() }));
+          } catch (_) {}
+        }
+        renderNews(activeNews);
+      }
+    } catch (_) {}
+  };
+
   const applySiteContent = (data, allowEmptyOverwrite = false) => {
     if (!data) return;
     siteJson = data;
@@ -1135,13 +1165,23 @@ const bootApp = () => {
       refreshAllCalendarWidgets();
     }
 
+    const catsMissingImages = [];
     ['anime', 'jpop', 'about'].forEach((k) => {
       const incoming = Array.isArray(data.news?.[k]) ? data.news[k] : [];
       if (incoming.length > 0 || allowEmptyOverwrite || !(newsCache.get(k)?.length)) {
         newsCache.set(k, incoming);
       }
+      const list = newsCache.get(k) || [];
+      if (list.length > 0 && list.every((it) => !isValidContentImage(it.image))) {
+        catsMissingImages.push(k);
+      }
     });
     renderNews(activeNews);
+
+    if (catsMissingImages.length > 0 && !didAutoBackfillImages) {
+      didAutoBackfillImages = true;
+      backfillMissingImagesFromOriginal(catsMissingImages);
+    }
 
     const incomingKing = Array.isArray(data.king) ? data.king : [];
     if (incomingKing.length > 0 || allowEmptyOverwrite || !kingItems.length) {
@@ -1185,7 +1225,7 @@ const bootApp = () => {
       };
       isPullingSite = false;
       applySiteContent(merged, false);
-      if (force) showToast(pulled.fetchedCount > 0 ? '✨ 已同步最新內容' : '⚠️ 代理忙碌中，顯示目前快取內容');
+      if (force) showToast(pulled.fetchedCount > 0 ? '✨ 已同步最新內容與圖片' : '⚠️ 代理忙碌中，顯示目前快取內容');
     } catch (_) {
       isPullingSite = false;
       renderNews(activeNews);
@@ -1243,7 +1283,6 @@ const bootApp = () => {
   const ensureCalendarQuickButtons = () => {
     const loggedIn = Boolean(isAdmin && currentAdminUser);
 
-    // 首頁日曆卡片右上角快捷編輯按鈕
     document.querySelectorAll('[data-calendar-key], .lazy-frame').forEach((frame) => {
       const calKey = frame.dataset.calendarKey || 'birthdayCalendarUrl';
       const card = frame.closest('.calendar-card, .card') || frame.parentElement;
@@ -1380,7 +1419,7 @@ const bootApp = () => {
       const card = document.createElement('div');
       card.className = 'admin-item-card';
       const previewSrc = s.image.startsWith('./data/')
-        ? (dataBust ? `${s.image}?v=47&t=${dataBust}` : `${s.image}?v=47`)
+        ? (dataBust ? `${s.image}?v=48&t=${dataBust}` : `${s.image}?v=48`)
         : s.image;
 
       card.innerHTML = `
@@ -1917,7 +1956,7 @@ const bootApp = () => {
         triggerBtn.disabled = true;
         triggerBtn.textContent = '⏳ 抓取中...';
       }
-      if (statusEl) statusEl.textContent = '⏳ 正在載入原網站資料...';
+      if (statusEl) statusEl.textContent = '⏳ 正在載入原網站資料與圖片...';
 
       const pulled = await pullOriginalSiteContent(cats);
       if (cats.includes('anime')) draftData.news.anime = pulled.anime;
@@ -1943,7 +1982,7 @@ const bootApp = () => {
         const okMsg = `✅ 已載入共 ${totalCount} 筆資料（動漫 ${pulled.anime.length}、J-POP ${pulled.jpop.length}、關於日麥 ${pulled.about.length}、人氣王 ${pulled.king.length}），請按「儲存並發布全站」。`;
         if (statusEl) statusEl.textContent = okMsg;
         if ($('firebaseStatusInfo')) $('firebaseStatusInfo').textContent = okMsg;
-        showToast(`✅ 已載入 ${totalCount} 筆資料`);
+        showToast(`✅ 已載入 ${totalCount} 筆資料與圖片`);
       }
     } catch (err) {
       if (statusEl) statusEl.textContent = `❌ 抓取失敗：${err.message}`;
@@ -2215,7 +2254,7 @@ const bootApp = () => {
   } catch (_) {}
 
   if (window.location.protocol.startsWith('http')) {
-    navigator.serviceWorker?.register('./sw.js?v=47').then((reg) => reg.update()).catch(() => {});
+    navigator.serviceWorker?.register('./sw.js?v=48').then((reg) => reg.update()).catch(() => {});
   }
 };
 
