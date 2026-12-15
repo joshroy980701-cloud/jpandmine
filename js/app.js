@@ -52,7 +52,7 @@ const bootApp = () => {
 
   const cfg = window.JPMINE_CONFIG ? { ...fallbackCfg, ...window.JPMINE_CONFIG } : fallbackCfg;
   const $ = (id) => document.getElementById(id);
-  const CACHE_DATA_KEY = 'jpmine_firebase_cache_v44';
+  const CACHE_DATA_KEY = 'jpmine_firebase_cache_v47';
   const ADMIN_HINT_KEY = 'jpmine_was_admin';
 
   const BIRTHDAY_CATS = {
@@ -167,7 +167,7 @@ const bootApp = () => {
   const makeImg = (raw, alt, eager = false, highPriority = false) => {
     let src = normImg(raw) || cfg.fallbackLogo;
     if (src.startsWith('./data/')) {
-      src = dataBust ? `${src}?v=44&t=${dataBust}` : `${src}?v=44`;
+      src = dataBust ? `${src}?v=47&t=${dataBust}` : `${src}?v=47`;
     }
     const img = Object.assign(document.createElement('img'), {
       src,
@@ -1243,7 +1243,7 @@ const bootApp = () => {
   const ensureCalendarQuickButtons = () => {
     const loggedIn = Boolean(isAdmin && currentAdminUser);
 
-    // 1. 首頁日曆卡片右上角快捷編輯按鈕
+    // 首頁日曆卡片右上角快捷編輯按鈕
     document.querySelectorAll('[data-calendar-key], .lazy-frame').forEach((frame) => {
       const calKey = frame.dataset.calendarKey || 'birthdayCalendarUrl';
       const card = frame.closest('.calendar-card, .card') || frame.parentElement;
@@ -1275,22 +1275,6 @@ const bootApp = () => {
       }
       btn.style.display = loggedIn ? 'inline-flex' : 'none';
     });
-
-    // 2. 快捷編輯列補上「📅 編輯日曆」按鈕
-    const kingQuick = $('adminQuickKingBtn');
-    if (kingQuick && !$('adminQuickCalendarBtn')) {
-      const calQuick = document.createElement('button');
-      calQuick.id = 'adminQuickCalendarBtn';
-      calQuick.type = 'button';
-      calQuick.className = 'admin-inline-edit-btn pill-btn';
-      calQuick.textContent = '📅 編輯日曆';
-      calQuick.style.display = 'none';
-      calQuick.onclick = () => openAdminEditor('calendar');
-      kingQuick.insertAdjacentElement('afterend', calQuick);
-    }
-    if ($('adminQuickCalendarBtn')) {
-      $('adminQuickCalendarBtn').style.display = loggedIn ? 'inline-flex' : 'none';
-    }
   };
 
   const applyAdminUiState = () => {
@@ -1396,7 +1380,7 @@ const bootApp = () => {
       const card = document.createElement('div');
       card.className = 'admin-item-card';
       const previewSrc = s.image.startsWith('./data/')
-        ? (dataBust ? `${s.image}?v=44&t=${dataBust}` : `${s.image}?v=44`)
+        ? (dataBust ? `${s.image}?v=47&t=${dataBust}` : `${s.image}?v=47`)
         : s.image;
 
       card.innerHTML = `
@@ -2231,7 +2215,7 @@ const bootApp = () => {
   } catch (_) {}
 
   if (window.location.protocol.startsWith('http')) {
-    navigator.serviceWorker?.register('./sw.js?v=44').then((reg) => reg.update()).catch(() => {});
+    navigator.serviceWorker?.register('./sw.js?v=47').then((reg) => reg.update()).catch(() => {});
   }
 };
 
