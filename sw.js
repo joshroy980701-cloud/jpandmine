@@ -1,17 +1,17 @@
-const CACHE_NAME = 'jpmine-shell-v48';
+const CACHE_NAME = 'jpmine-shell-v49';
 
 const SHELL_ASSETS = [
   './',
   './index.html',
-  './manifest.json?v=48',
-  './css/style.css?v=48',
-  './js/config.js?v=48',
-  './js/app.js?v=48',
+  './manifest.json?v=49',
+  './css/style.css?v=49',
+  './js/config.js?v=49',
+  './js/app.js?v=49',
   './日麥商標.png',
-  './data/slide-1.jpg?v=48',
-  './data/slide-2.jpg?v=48',
-  './data/slide-3.jpg?v=48',
-  './data/slide-4.jpg?v=48'
+  './data/slide-1.jpg?v=49',
+  './data/slide-2.jpg?v=49',
+  './data/slide-3.jpg?v=49',
+  './data/slide-4.jpg?v=49'
 ];
 
 self.addEventListener('install', (event) => {
@@ -42,12 +42,10 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(req.url);
 
-  // 跨網域外部圖片與 API 交由瀏覽器原生載入，避免 no-cors 不透明快取導致圖片失敗
   if (url.origin !== self.location.origin) {
     return;
   }
 
-  // 網頁主架構（index.html）：優先取最新版（2.5 秒逾時改讀快取）
   if (req.mode === 'navigate' || url.pathname.endsWith('/') || url.pathname.endsWith('.html')) {
     event.respondWith(
       caches.open(CACHE_NAME).then(async (cache) => {
@@ -64,7 +62,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 同源帶版本號靜態檔
   event.respondWith(
     caches.open(CACHE_NAME).then(async (cache) => {
       const cached = await cache.match(req);
