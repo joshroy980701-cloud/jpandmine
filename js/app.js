@@ -52,7 +52,7 @@ const bootApp = () => {
 
   const cfg = window.JPMINE_CONFIG ? { ...fallbackCfg, ...window.JPMINE_CONFIG } : fallbackCfg;
   const $ = (id) => document.getElementById(id);
-  const CACHE_DATA_KEY = 'jpmine_firebase_cache_v49';
+  const CACHE_DATA_KEY = 'jpmine_firebase_cache_v50';
   const ADMIN_HINT_KEY = 'jpmine_was_admin';
 
   const BIRTHDAY_CATS = {
@@ -74,7 +74,7 @@ const bootApp = () => {
   let isPullingSite = false;
   let lastPullError = '';
   let toastTimer = null;
-  let didAutoBackfillImages = false;
+  const repairedCatsSet = new Set();
 
   let fbCtx = { ready: false, authReady: false, app: null, auth: null, db: null, fns: null, error: '' };
   let firestoreInitPromise = null;
@@ -85,7 +85,7 @@ const bootApp = () => {
   const escHtml = (s = '') =>
     String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-  const showToast = (msg, duration = 2400) => {
+  const showToast = (msg, duration = 2600) => {
     if (!msg) return;
     let el = document.querySelector('.jp-toast');
     if (!el) {
@@ -127,14 +127,13 @@ const bootApp = () => {
     }
 
     if (!url.startsWith('http') && !url.startsWith('./')) return '';
-    // Google Sites 的 /sitesv/ 圖片網址帶有簽章參數，不可改寫 =w 尺寸，否則會回傳 403/400
     if (url.includes('/sitesv/')) return url;
     return url.includes('googleusercontent.com') ? url.replace(/=w\d+[^&"'\s]*/, `=w${w}`) : url;
   };
 
   const isValidContentImage = (raw = '') => {
     const url = normImg(raw);
-    if (!url || url.includes('日麥商標')) return false;
+    if (!url || url.includes('日麥商標') || url.includes('gstatic.com') || url.includes('favicon')) return false;
     return true;
   };
 
@@ -173,7 +172,7 @@ const bootApp = () => {
   const makeImg = (raw, alt, eager = false, highPriority = false) => {
     let src = normImg(raw) || cfg.fallbackLogo;
     if (src.startsWith('./data/')) {
-      src = dataBust ? `${src}?v=49&t=${dataBust}` : `${src}?v=49`;
+      src = dataBust ? `${src}?v=50&t=${dataBust}` : `${src}?v=50`;
     }
     const img = Object.assign(document.createElement('img'), {
       src,
@@ -211,7 +210,7 @@ const bootApp = () => {
     return img;
   };
 
-  // ==================== 原網站（Google Sites）按需抓取引擎 ====================
+  // ==================== 原網站（Google Sites）按需抓取與圖片配對引擎 ====================
   const NAV_NOISE = new Set([
     '日麥共同娛樂', '首頁', '日麥歷年新聞', '動漫', 'J-POP', '關於日麥',
     '日麥盃人氣王', '得獎名單', '得獎名單🏆', '表單區', 'More',
@@ -315,16 +314,6 @@ const bootApp = () => {
       return draft;
     };
 
-    const peekNextContentLine = (startIdx) => {
-      for (let j = startIdx + 1; j < expandedLines.length; j++) {
-        const l = expandedLines[j].trim();
-        if (!l || /^[=-]{3,}$/.test(l)) continue;
-        if (isNoiseLine(l.replace(/^#{1,4}\s+/, '').replace(/\*\*/g, ''))) continue;
-        return l;
-      }
-      return '';
-    };
-
     for (let i = 0; i < expandedLines.length; i++) {
       let line = expandedLines[i].trim();
       if (!line || /^[=-]{3,}$/.test(line)) continue;
@@ -373,17 +362,8 @@ const bootApp = () => {
       const imgMatch = line.match(/!\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/);
       if (imgMatch) {
         const imgUrl = normImg(imgMatch[1], 1200);
-        if (isValidContentImage(imgUrl) && !imgUrl.includes('gstatic.com') && !imgUrl.includes('favicon')) {
-          if (draft && draft.image) {
-            flushDraft();
-          } else if (draft && draft.title && draft.texts.length === 0) {
-            const upcoming = peekNextContentLine(i);
-            const upcomingClean = upcoming.replace(/^#{1,4}\s+/, '').replace(/\*\*/g, '').trim();
-            const isUpcomingHeading = /^#{1,4}\s+/.test(upcoming) || /^\*\*.+\*\*$/.test(upcoming);
-            if (isUpcomingHeading && upcomingClean.length <= 50) {
-              flushDraft();
-            }
-          }
+        if (isValidContentImage(imgUrl)) {
+          if (draft && draft.image) flushDraft();
           const d = ensureDraft();
           d.image = imgUrl;
           const wrapLink = line.match(/\[!\[[^\]]*\]\([^)]+\)\]\((https?:\/\/[^)\s]+)\)/);
@@ -460,18 +440,19 @@ const bootApp = () => {
   const fetchHtmlViaProxy = async (targetUrl) => {
     try {
       const text = await Promise.any([
-        fetch(`https://corsproxy.io/?url=${encodeURIComponent(targetUrl)}`, {
+        fetch(`https://api.allorigins.win/get?url=${encodeURIComponent(targetUrl)}`, {
           cache: 'no-store',
-          signal: AbortSignal.timeout(8000)
+          signal: AbortSignal.timeout(9000)
         }).then(async (r) => {
           if (!r.ok) throw new Error('err');
-          const html = await r.text();
+          const json = await r.json();
+          const html = json?.contents || '';
           if (html.length <= 500 || !html.includes('<')) throw new Error('invalid');
           return html;
         }),
         fetch(`https://api.allorigins.win/raw?url=${encodeURIComponent(targetUrl)}`, {
           cache: 'no-store',
-          signal: AbortSignal.timeout(8000)
+          signal: AbortSignal.timeout(9000)
         }).then(async (r) => {
           if (!r.ok) throw new Error('err');
           const html = await r.text();
@@ -480,7 +461,7 @@ const bootApp = () => {
         }),
         fetch(`https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(targetUrl)}`, {
           cache: 'no-store',
-          signal: AbortSignal.timeout(8000)
+          signal: AbortSignal.timeout(9000)
         }).then(async (r) => {
           if (!r.ok) throw new Error('err');
           const html = await r.text();
@@ -492,6 +473,86 @@ const bootApp = () => {
     } catch (_) {
       return '';
     }
+  };
+
+  // 從 Google Sites 原始 HTML 依序擷取所有內容圖片與標題對應表
+  const extractImagesFromGoogleSitesHtml = (html) => {
+    const orderedImages = [];
+    const titleToImage = new Map();
+    if (!html) return { orderedImages, titleToImage };
+
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    doc.querySelectorAll('header, nav, footer, script, style, noscript').forEach((n) => n.remove());
+    const main = doc.querySelector('[role="main"]') || doc.body;
+
+    const getImgFromEl = (el) => {
+      if (el.tagName === 'IMG') {
+        const w = Number(el.getAttribute('width') || 0);
+        const h = Number(el.getAttribute('height') || 0);
+        if ((w > 0 && w < 48) || (h > 0 && h < 48)) return '';
+        const rawSrc =
+          el.getAttribute('src') ||
+          el.getAttribute('data-src') ||
+          (el.getAttribute('srcset') || '').split(',')[0]?.trim().split(/\s+/)[0] ||
+          '';
+        const u = normImg(rawSrc, 1200);
+        return isValidContentImage(u) ? u : '';
+      }
+      const st = el.getAttribute('style') || '';
+      const m = st.match(/background-image\s*:\s*url\((['"]?)(.*?)\1\)/i);
+      if (m) {
+        const u = normImg(m[2], 1200);
+        return isValidContentImage(u) ? u : '';
+      }
+      return '';
+    };
+
+    let currentTitle = '';
+    let pendingImg = '';
+    const seenImgs = new Set();
+
+    const walker = doc.createTreeWalker(main, NodeFilter.SHOW_ELEMENT);
+    let node = walker.nextNode();
+    while (node) {
+      const tag = node.tagName;
+      if (tag === 'IMG' || (node.getAttribute('style') || '').includes('background-image')) {
+        const u = getImgFromEl(node);
+        if (u && !seenImgs.has(u)) {
+          seenImgs.add(u);
+          orderedImages.push(u);
+          if (currentTitle && !titleToImage.has(currentTitle)) {
+            titleToImage.set(currentTitle, u);
+          } else if (!pendingImg) {
+            pendingImg = u;
+          }
+        }
+      } else if (tag === 'H1' || tag === 'H2' || tag === 'H3' || node.getAttribute('role') === 'heading') {
+        const t = node.textContent.replace(/\s+/g, ' ').trim();
+        const cleanMonth = t.replace(/[⬇️⬇↓\s]+/g, '');
+        const isMonth = /^(\d{4}年\d{1,2}月|\d{4}[\/.-]\d{1,2}|\d{1,2}月)$/.test(cleanMonth);
+        if (t && !isNoiseLine(t) && !isMonth) {
+          currentTitle = t;
+          if (pendingImg && !titleToImage.has(currentTitle)) {
+            titleToImage.set(currentTitle, pendingImg);
+            pendingImg = '';
+          }
+        }
+      }
+      node = walker.nextNode();
+    }
+
+    // 若 DOM 屬性為動態字串，直接從 HTML 原始文字掃描 /sitesv/ 簽章圖片網址作為最終後備
+    if (orderedImages.length === 0) {
+      const rawMatches = html.match(/https:\/\/lh3\.googleusercontent\.com\/sitesv\/[A-Za-z0-9_=-]+/g) || [];
+      for (const m of rawMatches) {
+        if (isValidContentImage(m) && !seenImgs.has(m)) {
+          seenImgs.add(m);
+          orderedImages.push(m);
+        }
+      }
+    }
+
+    return { orderedImages, titleToImage };
   };
 
   const parseGoogleSitesHtml = (html, mode, fallbackUrl) => {
@@ -529,9 +590,7 @@ const bootApp = () => {
           return m ? normImg(m[2], 1200) : '';
         });
 
-      const imgs = [...tagImgs, ...bgImgs].filter(
-        (u) => isValidContentImage(u) && !u.includes('gstatic.com') && !u.includes('favicon')
-      );
+      const imgs = [...tagImgs, ...bgImgs].filter((u) => isValidContentImage(u));
 
       if (!secText && !imgs.length) continue;
 
@@ -544,7 +603,6 @@ const bootApp = () => {
       }
 
       if (!secText && imgs.length) {
-        // 若上一則剛建立且尚無圖片，優先配對給上一則；否則留給下一則
         if (results.length > 0 && !results[results.length - 1].image && !pendingImage) {
           results[results.length - 1].image = imgs[0];
         } else {
@@ -595,6 +653,33 @@ const bootApp = () => {
     return results;
   };
 
+  const mergeHtmlImagesIntoParsed = (parsedList, html) => {
+    if (!parsedList.length || !html) return parsedList;
+    const { orderedImages, titleToImage } = extractImagesFromGoogleSitesHtml(html);
+    if (!orderedImages.length && !titleToImage.size) return parsedList;
+
+    let imgCursor = 0;
+    return parsedList.map((item) => {
+      if (isValidContentImage(item.image) && !isBrokenSitesvUrl(item.image)) {
+        return item;
+      }
+      const cleanT = (item.title || '').replace(/\s+/g, ' ').trim();
+      let matched = titleToImage.get(cleanT) || '';
+      if (!matched && cleanT) {
+        for (const [k, v] of titleToImage.entries()) {
+          if (k.includes(cleanT) || cleanT.includes(k)) {
+            matched = v;
+            break;
+          }
+        }
+      }
+      if (!matched && imgCursor < orderedImages.length) {
+        matched = orderedImages[imgCursor++];
+      }
+      return matched ? { ...item, image: matched } : item;
+    });
+  };
+
   const fetchLocalRepoJson = async () => {
     try {
       const res = await fetch('./data/site-data.json', { signal: AbortSignal.timeout(4000) });
@@ -609,7 +694,8 @@ const bootApp = () => {
       jpop: newsCache.get('jpop') || [],
       about: newsCache.get('about') || [],
       king: kingItems || [],
-      fetchedCount: 0
+      fetchedCount: 0,
+      imagesFoundCount: 0
     };
     lastPullError = '';
 
@@ -621,13 +707,20 @@ const bootApp = () => {
         const url = isKing ? cfg.pages.king.url : cfg.pages.news[cat]?.url;
         if (!url) return;
 
-        let parsed = [];
-        const md = await fetchViaJinaReader(url);
-        parsed = parseJinaMarkdown(md, cat, url);
+        const [md, html] = await Promise.all([
+          fetchViaJinaReader(url),
+          fetchHtmlViaProxy(url)
+        ]);
 
-        if (!parsed.length) {
-          const html = await fetchHtmlViaProxy(url);
+        let parsed = parseJinaMarkdown(md, cat, url);
+
+        if (!parsed.length && html) {
           parsed = parseGoogleSitesHtml(html, cat, url);
+        } else if (parsed.length && html) {
+          const missingAnyImage = parsed.some((it) => !isValidContentImage(it.image));
+          if (missingAnyImage) {
+            parsed = mergeHtmlImagesIntoParsed(parsed, html);
+          }
         }
 
         if (!parsed.length && repoBackup) {
@@ -638,6 +731,7 @@ const bootApp = () => {
         if (parsed.length) {
           out[cat] = parsed;
           out.fetchedCount += parsed.length;
+          out.imagesFoundCount += parsed.filter((it) => isValidContentImage(it.image)).length;
         }
       })
     );
@@ -1146,27 +1240,36 @@ const bootApp = () => {
   };
 
   const backfillMissingImagesFromOriginal = async (targetCats) => {
-    if (!targetCats.length) return;
+    const pendingCats = targetCats.filter((c) => !repairedCatsSet.has(c));
+    if (!pendingCats.length) return;
+    pendingCats.forEach((c) => repairedCatsSet.add(c));
+
     try {
-      const pulled = await pullOriginalSiteContent(targetCats);
+      const pulled = await pullOriginalSiteContent(pendingCats);
       let updatedAny = false;
-      for (const cat of targetCats) {
+      for (const cat of pendingCats) {
         const currentList = newsCache.get(cat) || [];
         const pulledList = pulled[cat] || [];
         if (!currentList.length || !pulledList.length) continue;
 
         const imgByTitle = new Map();
-        pulledList.forEach((p, idx) => {
+        const orderedPulledImgs = [];
+        pulledList.forEach((p) => {
           if (isValidContentImage(p.image)) {
             if (p.title) imgByTitle.set(p.title.trim(), p.image);
-            imgByTitle.set(`__idx_${idx}`, p.image);
+            orderedPulledImgs.push(p.image);
           }
         });
 
-        const patched = currentList.map((item, idx) => {
+        let cursor = 0;
+        const patched = currentList.map((item) => {
           const needsRepair = !isValidContentImage(item.image) || isBrokenSitesvUrl(item.image);
           if (!needsRepair) return item;
-          const found = imgByTitle.get((item.title || '').trim()) || imgByTitle.get(`__idx_${idx}`) || '';
+          const cleanT = (item.title || '').trim();
+          let found = imgByTitle.get(cleanT) || '';
+          if (!found && cursor < orderedPulledImgs.length) {
+            found = orderedPulledImgs[cursor++];
+          }
           if (found) {
             updatedAny = true;
             return { ...item, image: found };
@@ -1222,14 +1325,13 @@ const bootApp = () => {
       const list = newsCache.get(k) || [];
       const allMissing = list.length > 0 && list.every((it) => !isValidContentImage(it.image));
       const hasBroken = list.some((it) => isBrokenSitesvUrl(it.image));
-      if (allMissing || hasBroken) {
+      if ((allMissing || hasBroken) && !repairedCatsSet.has(k)) {
         catsNeedingRepair.push(k);
       }
     });
     renderNews(activeNews);
 
-    if (catsNeedingRepair.length > 0 && !didAutoBackfillImages) {
-      didAutoBackfillImages = true;
+    if (catsNeedingRepair.length > 0) {
       backfillMissingImagesFromOriginal(catsNeedingRepair);
     }
 
@@ -1275,7 +1377,13 @@ const bootApp = () => {
       };
       isPullingSite = false;
       applySiteContent(merged, false);
-      if (force) showToast(pulled.fetchedCount > 0 ? '✨ 已同步最新內容與圖片' : '⚠️ 代理忙碌中，顯示目前快取內容');
+      if (force) {
+        showToast(
+          pulled.fetchedCount > 0
+            ? `✨ 已同步 ${pulled.fetchedCount} 筆文章（含 ${pulled.imagesFoundCount} 張圖片）`
+            : '⚠️ 代理忙碌中，顯示目前快取內容'
+        );
+      }
     } catch (_) {
       isPullingSite = false;
       renderNews(activeNews);
@@ -1469,7 +1577,7 @@ const bootApp = () => {
       const card = document.createElement('div');
       card.className = 'admin-item-card';
       const previewSrc = s.image.startsWith('./data/')
-        ? (dataBust ? `${s.image}?v=49&t=${dataBust}` : `${s.image}?v=49`)
+        ? (dataBust ? `${s.image}?v=50&t=${dataBust}` : `${s.image}?v=50`)
         : s.image;
 
       card.innerHTML = `
@@ -1972,11 +2080,11 @@ const bootApp = () => {
           concertCalendarUrl: base.calendarEvents?.concertCalendarUrl || calendarEventsData.concertCalendarUrl || []
         },
         news: {
-          anime: base.news?.anime?.length ? base.news.anime : (newsCache.get('anime') || []),
-          jpop: base.news?.jpop?.length ? base.news.jpop : (newsCache.get('jpop') || []),
-          about: base.news?.about?.length ? base.news.about : (newsCache.get('about') || [])
+          anime: newsCache.get('anime')?.length ? newsCache.get('anime') : (base.news?.anime || []),
+          jpop: newsCache.get('jpop')?.length ? newsCache.get('jpop') : (base.news?.jpop || []),
+          about: newsCache.get('about')?.length ? newsCache.get('about') : (base.news?.about || [])
         },
-        king: base.king?.length ? base.king : kingItems
+        king: kingItems.length ? kingItems : (base.king || [])
       })
     );
 
@@ -2006,7 +2114,7 @@ const bootApp = () => {
         triggerBtn.disabled = true;
         triggerBtn.textContent = '⏳ 抓取中...';
       }
-      if (statusEl) statusEl.textContent = '⏳ 正在載入原網站資料與圖片...';
+      if (statusEl) statusEl.textContent = '⏳ 正在同步原網站文章與圖片...';
 
       const pulled = await pullOriginalSiteContent(cats);
       if (cats.includes('anime')) draftData.news.anime = pulled.anime;
@@ -2029,10 +2137,10 @@ const bootApp = () => {
         if ($('firebaseStatusInfo')) $('firebaseStatusInfo').textContent = warnMsg;
         showToast('⚠️ 代理忙碌中，可手動補圖或稍後再試');
       } else {
-        const okMsg = `✅ 已載入共 ${totalCount} 筆資料（動漫 ${pulled.anime.length}、J-POP ${pulled.jpop.length}、關於日麥 ${pulled.about.length}、人氣王 ${pulled.king.length}），請按「儲存並發布全站」。`;
+        const okMsg = `✅ 已載入共 ${totalCount} 筆資料（含 ${pulled.imagesFoundCount} 張圖片），請按「儲存並發布全站」。`;
         if (statusEl) statusEl.textContent = okMsg;
         if ($('firebaseStatusInfo')) $('firebaseStatusInfo').textContent = okMsg;
-        showToast(`✅ 已載入 ${totalCount} 筆資料與圖片`);
+        showToast(`✅ 已載入 ${totalCount} 筆資料（${pulled.imagesFoundCount} 張圖）`);
       }
     } catch (err) {
       if (statusEl) statusEl.textContent = `❌ 抓取失敗：${err.message}`;
@@ -2304,7 +2412,7 @@ const bootApp = () => {
   } catch (_) {}
 
   if (window.location.protocol.startsWith('http')) {
-    navigator.serviceWorker?.register('./sw.js?v=49').then((reg) => reg.update()).catch(() => {});
+    navigator.serviceWorker?.register('./sw.js?v=50').then((reg) => reg.update()).catch(() => {});
   }
 };
 
