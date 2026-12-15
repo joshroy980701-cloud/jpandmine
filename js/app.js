@@ -52,7 +52,7 @@ const bootApp = () => {
 
   const cfg = window.JPMINE_CONFIG ? { ...fallbackCfg, ...window.JPMINE_CONFIG } : fallbackCfg;
   const $ = (id) => document.getElementById(id);
-  const CACHE_DATA_KEY = 'jpmine_firebase_cache_v48';
+  const CACHE_DATA_KEY = 'jpmine_firebase_cache_v49';
   const ADMIN_HINT_KEY = 'jpmine_was_admin';
 
   const BIRTHDAY_CATS = {
@@ -127,6 +127,8 @@ const bootApp = () => {
     }
 
     if (!url.startsWith('http') && !url.startsWith('./')) return '';
+    // Google Sites 的 /sitesv/ 圖片網址帶有簽章參數，不可改寫 =w 尺寸，否則會回傳 403/400
+    if (url.includes('/sitesv/')) return url;
     return url.includes('googleusercontent.com') ? url.replace(/=w\d+[^&"'\s]*/, `=w${w}`) : url;
   };
 
@@ -135,6 +137,9 @@ const bootApp = () => {
     if (!url || url.includes('日麥商標')) return false;
     return true;
   };
+
+  const isBrokenSitesvUrl = (raw = '') =>
+    typeof raw === 'string' && raw.includes('/sitesv/') && raw.endsWith('=w1200');
 
   const fixSocialIconFallback = () => {
     const igImg = $('btnInstagram')?.querySelector('img');
@@ -168,7 +173,7 @@ const bootApp = () => {
   const makeImg = (raw, alt, eager = false, highPriority = false) => {
     let src = normImg(raw) || cfg.fallbackLogo;
     if (src.startsWith('./data/')) {
-      src = dataBust ? `${src}?v=48&t=${dataBust}` : `${src}?v=48`;
+      src = dataBust ? `${src}?v=49&t=${dataBust}` : `${src}?v=49`;
     }
     const img = Object.assign(document.createElement('img'), {
       src,
@@ -180,16 +185,19 @@ const bootApp = () => {
     if (highPriority) img.fetchPriority = 'high';
     if (src.includes('日麥商標.png')) img.classList.add('is-fallback-logo');
 
-    let retryStep = 0;
+    const fallbacks = [];
+    if (isBrokenSitesvUrl(src)) {
+      fallbacks.push(src.replace(/=w1200$/, '=w1280'));
+      fallbacks.push(src.replace(/=w1200$/, '=w16383'));
+    }
+    if (src.startsWith('http')) {
+      fallbacks.push(`https://wsrv.nl/?url=${encodeURIComponent(src)}&w=1200&output=jpg`);
+    }
+
+    let retryIdx = 0;
     img.onerror = () => {
-      if (retryStep === 0 && src.startsWith('http')) {
-        retryStep = 1;
-        img.src = `https://wsrv.nl/?url=${encodeURIComponent(src)}&w=1200&output=jpg`;
-        return;
-      }
-      if (retryStep === 1 && src.startsWith('http')) {
-        retryStep = 2;
-        img.src = `https://images.weserv.nl/?url=${encodeURIComponent(src)}&w=1200`;
+      if (retryIdx < fallbacks.length) {
+        img.src = fallbacks[retryIdx++];
         return;
       }
       img.onerror = null;
@@ -307,6 +315,16 @@ const bootApp = () => {
       return draft;
     };
 
+    const peekNextContentLine = (startIdx) => {
+      for (let j = startIdx + 1; j < expandedLines.length; j++) {
+        const l = expandedLines[j].trim();
+        if (!l || /^[=-]{3,}$/.test(l)) continue;
+        if (isNoiseLine(l.replace(/^#{1,4}\s+/, '').replace(/\*\*/g, ''))) continue;
+        return l;
+      }
+      return '';
+    };
+
     for (let i = 0; i < expandedLines.length; i++) {
       let line = expandedLines[i].trim();
       if (!line || /^[=-]{3,}$/.test(line)) continue;
@@ -356,9 +374,15 @@ const bootApp = () => {
       if (imgMatch) {
         const imgUrl = normImg(imgMatch[1], 1200);
         if (isValidContentImage(imgUrl) && !imgUrl.includes('gstatic.com') && !imgUrl.includes('favicon')) {
-          // 僅當目前草稿已有圖片時才開啟新卡片，確保標題與內文下方的圖片能正確綁定到同一篇文章
           if (draft && draft.image) {
             flushDraft();
+          } else if (draft && draft.title && draft.texts.length === 0) {
+            const upcoming = peekNextContentLine(i);
+            const upcomingClean = upcoming.replace(/^#{1,4}\s+/, '').replace(/\*\*/g, '').trim();
+            const isUpcomingHeading = /^#{1,4}\s+/.test(upcoming) || /^\*\*.+\*\*$/.test(upcoming);
+            if (isUpcomingHeading && upcomingClean.length <= 50) {
+              flushDraft();
+            }
           }
           const d = ensureDraft();
           d.image = imgUrl;
@@ -436,6 +460,15 @@ const bootApp = () => {
   const fetchHtmlViaProxy = async (targetUrl) => {
     try {
       const text = await Promise.any([
+        fetch(`https://corsproxy.io/?url=${encodeURIComponent(targetUrl)}`, {
+          cache: 'no-store',
+          signal: AbortSignal.timeout(8000)
+        }).then(async (r) => {
+          if (!r.ok) throw new Error('err');
+          const html = await r.text();
+          if (html.length <= 500 || !html.includes('<')) throw new Error('invalid');
+          return html;
+        }),
         fetch(`https://api.allorigins.win/raw?url=${encodeURIComponent(targetUrl)}`, {
           cache: 'no-store',
           signal: AbortSignal.timeout(8000)
@@ -480,7 +513,7 @@ const bootApp = () => {
       const secText = (sec.textContent || '').replace(/\s+/g, ' ').trim();
       if (/社群媒體帳號連結|歡迎追蹤/.test(secText)) continue;
 
-      const imgs = [...sec.querySelectorAll('img')]
+      const tagImgs = [...sec.querySelectorAll('img')]
         .map((im) => {
           const rawSrc =
             im.getAttribute('src') ||
@@ -488,8 +521,17 @@ const bootApp = () => {
             (im.getAttribute('srcset') || '').split(',')[0]?.trim().split(/\s+/)[0] ||
             '';
           return normImg(rawSrc, 1200);
-        })
-        .filter((u) => isValidContentImage(u) && !u.includes('gstatic.com') && !u.includes('favicon'));
+        });
+
+      const bgImgs = [...sec.querySelectorAll('[style*="background-image"]')]
+        .map((el) => {
+          const m = (el.getAttribute('style') || '').match(/background-image\s*:\s*url\((['"]?)(.*?)\1\)/i);
+          return m ? normImg(m[2], 1200) : '';
+        });
+
+      const imgs = [...tagImgs, ...bgImgs].filter(
+        (u) => isValidContentImage(u) && !u.includes('gstatic.com') && !u.includes('favicon')
+      );
 
       if (!secText && !imgs.length) continue;
 
@@ -502,7 +544,12 @@ const bootApp = () => {
       }
 
       if (!secText && imgs.length) {
-        pendingImage = imgs[0];
+        // 若上一則剛建立且尚無圖片，優先配對給上一則；否則留給下一則
+        if (results.length > 0 && !results[results.length - 1].image && !pendingImage) {
+          results[results.length - 1].image = imgs[0];
+        } else {
+          pendingImage = imgs[0];
+        }
         continue;
       }
 
@@ -1117,7 +1164,8 @@ const bootApp = () => {
         });
 
         const patched = currentList.map((item, idx) => {
-          if (isValidContentImage(item.image)) return item;
+          const needsRepair = !isValidContentImage(item.image) || isBrokenSitesvUrl(item.image);
+          if (!needsRepair) return item;
           const found = imgByTitle.get((item.title || '').trim()) || imgByTitle.get(`__idx_${idx}`) || '';
           if (found) {
             updatedAny = true;
@@ -1165,22 +1213,24 @@ const bootApp = () => {
       refreshAllCalendarWidgets();
     }
 
-    const catsMissingImages = [];
+    const catsNeedingRepair = [];
     ['anime', 'jpop', 'about'].forEach((k) => {
       const incoming = Array.isArray(data.news?.[k]) ? data.news[k] : [];
       if (incoming.length > 0 || allowEmptyOverwrite || !(newsCache.get(k)?.length)) {
         newsCache.set(k, incoming);
       }
       const list = newsCache.get(k) || [];
-      if (list.length > 0 && list.every((it) => !isValidContentImage(it.image))) {
-        catsMissingImages.push(k);
+      const allMissing = list.length > 0 && list.every((it) => !isValidContentImage(it.image));
+      const hasBroken = list.some((it) => isBrokenSitesvUrl(it.image));
+      if (allMissing || hasBroken) {
+        catsNeedingRepair.push(k);
       }
     });
     renderNews(activeNews);
 
-    if (catsMissingImages.length > 0 && !didAutoBackfillImages) {
+    if (catsNeedingRepair.length > 0 && !didAutoBackfillImages) {
       didAutoBackfillImages = true;
-      backfillMissingImagesFromOriginal(catsMissingImages);
+      backfillMissingImagesFromOriginal(catsNeedingRepair);
     }
 
     const incomingKing = Array.isArray(data.king) ? data.king : [];
@@ -1419,7 +1469,7 @@ const bootApp = () => {
       const card = document.createElement('div');
       card.className = 'admin-item-card';
       const previewSrc = s.image.startsWith('./data/')
-        ? (dataBust ? `${s.image}?v=48&t=${dataBust}` : `${s.image}?v=48`)
+        ? (dataBust ? `${s.image}?v=49&t=${dataBust}` : `${s.image}?v=49`)
         : s.image;
 
       card.innerHTML = `
@@ -2254,7 +2304,7 @@ const bootApp = () => {
   } catch (_) {}
 
   if (window.location.protocol.startsWith('http')) {
-    navigator.serviceWorker?.register('./sw.js?v=48').then((reg) => reg.update()).catch(() => {});
+    navigator.serviceWorker?.register('./sw.js?v=49').then((reg) => reg.update()).catch(() => {});
   }
 };
 
