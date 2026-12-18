@@ -1,19 +1,19 @@
-const CACHE_NAME = 'jpmine-shell-v51';
+const CACHE_NAME = 'jpmine-shell-v52';
 const IMAGE_CACHE_NAME = 'jpmine-images-v1';
 const MAX_CACHED_IMAGES = 250;
 
 const SHELL_ASSETS = [
   './',
   './index.html',
-  './manifest.json?v=51',
-  './css/style.css?v=51',
-  './js/config.js?v=51',
-  './js/app.js?v=51',
+  './manifest.json?v=52',
+  './css/style.css?v=52',
+  './js/config.js?v=52',
+  './js/app.js?v=52',
   './日麥商標.png',
-  './data/slide-1.jpg?v=51',
-  './data/slide-2.jpg?v=51',
-  './data/slide-3.jpg?v=51',
-  './data/slide-4.jpg?v=51'
+  './data/slide-1.jpg?v=52',
+  './data/slide-2.jpg?v=52',
+  './data/slide-3.jpg?v=52',
+  './data/slide-4.jpg?v=52'
 ];
 
 const isExternalImageRequest = (req, url) => {
@@ -77,7 +77,6 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (!url.protocol.startsWith('http')) return;
 
-  // 外部圖片：Cache-First 離線永久快取（含 Google Sites 簽章圖、wsrv.nl 備援圖與其他圖床）
   if (url.origin !== self.location.origin) {
     if (!isExternalImageRequest(req, url)) return;
     const cacheKey = req.url;
@@ -108,7 +107,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // HTML 主頁面：連線優先，斷網秒回快取
   if (req.mode === 'navigate' || url.pathname.endsWith('/') || url.pathname.endsWith('.html')) {
     event.respondWith(
       caches.open(CACHE_NAME).then(async (cache) => {
@@ -125,7 +123,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 同網域靜態資源（含輪播圖）：快取優先，若 ./data/ 帶時間戳且離線則忽略查詢參數回傳快取圖
   event.respondWith(
     caches.open(CACHE_NAME).then(async (cache) => {
       const cached = await cache.match(req);
