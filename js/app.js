@@ -52,7 +52,8 @@ const bootApp = () => {
 
   const cfg = window.JPMINE_CONFIG ? { ...fallbackCfg, ...window.JPMINE_CONFIG } : fallbackCfg;
   const $ = (id) => document.getElementById(id);
-  const CACHE_DATA_KEY = 'jpmine_firebase_cache_v50';
+  const CACHE_DATA_KEY = 'jpmine_firebase_cache_v51';
+  const FALLBACK_IMG_MAP_KEY = 'jpmine_img_fallback_map_v1';
   const ADMIN_HINT_KEY = 'jpmine_was_admin';
 
   const BIRTHDAY_CATS = {
@@ -79,6 +80,54 @@ const bootApp = () => {
   let fbCtx = { ready: false, authReady: false, app: null, auth: null, db: null, fns: null, error: '' };
   let firestoreInitPromise = null;
   let authInitPromise = null;
+  let firstSnapshotResolved = false;
+  let resolveFirstSnapshot = () => {};
+  const firstSnapshotPromise = new Promise((resolve) => {
+    resolveFirstSnapshot = () => {
+      if (!firstSnapshotResolved) {
+        firstSnapshotResolved = true;
+        resolve();
+      }
+    };
+  });
+
+  // 離線備援圖片對應表（記住成功載入的 wsrv.nl / 修正後網址，離線秒開零閃爍）
+  let imgFallbackMap = {};
+  try {
+    const savedMap = JSON.parse(localStorage.getItem(FALLBACK_IMG_MAP_KEY) || '{}');
+    if (savedMap && typeof savedMap === 'object') imgFallbackMap = savedMap;
+  } catch (_) {}
+
+  const persistFallbackMap = () => {
+    try {
+      const keys = Object.keys(imgFallbackMap);
+      if (keys.length > 250) {
+        keys.slice(0, keys.length - 250).forEach((k) => delete imgFallbackMap[k]);
+      }
+      localStorage.setItem(FALLBACK_IMG_MAP_KEY, JSON.stringify(imgFallbackMap));
+    } catch (_) {}
+  };
+
+  const saveFallbackMapEntry = (origUrl, workingUrl) => {
+    if (!origUrl || !workingUrl || origUrl === workingUrl) return;
+    if (imgFallbackMap[origUrl] === workingUrl) return;
+    imgFallbackMap[origUrl] = workingUrl;
+    persistFallbackMap();
+  };
+
+  const removeFallbackMapEntry = (origUrl) => {
+    if (!origUrl || !(origUrl in imgFallbackMap)) return;
+    delete imgFallbackMap[origUrl];
+    persistFallbackMap();
+  };
+
+  const postSwMessage = (msg) => {
+    try {
+      if (navigator.serviceWorker?.controller) {
+        navigator.serviceWorker.controller.postMessage(msg);
+      }
+    } catch (_) {}
+  };
 
   const escAttr = (s = '') =>
     String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -140,6 +189,18 @@ const bootApp = () => {
   const isBrokenSitesvUrl = (raw = '') =>
     typeof raw === 'string' && raw.includes('/sitesv/') && raw.endsWith('=w1200');
 
+  const getImgFallbacks = (src = '') => {
+    const fallbacks = [];
+    if (isBrokenSitesvUrl(src)) {
+      fallbacks.push(src.replace(/=w1200$/, '=w1280'));
+      fallbacks.push(src.replace(/=w1200$/, '=w16383'));
+    }
+    if (src.startsWith('http') && !src.includes('wsrv.nl')) {
+      fallbacks.push(`https://wsrv.nl/?url=${encodeURIComponent(src)}&w=1200&output=jpg`);
+    }
+    return fallbacks;
+  };
+
   const fixSocialIconFallback = () => {
     const igImg = $('btnInstagram')?.querySelector('img');
     if (igImg) {
@@ -169,34 +230,52 @@ const bootApp = () => {
   };
   bindLinks();
 
-  const makeImg = (raw, alt, eager = false, highPriority = false) => {
-    let src = normImg(raw) || cfg.fallbackLogo;
-    if (src.startsWith('./data/')) {
-      src = dataBust ? `${src}?v=50&t=${dataBust}` : `${src}?v=50`;
+  const makeImg = (raw, alt, eager = true, highPriority = false) => {
+    const origNorm = normImg(raw);
+    let baseSrc = origNorm || cfg.fallbackLogo;
+    if (baseSrc.startsWith('./data/')) {
+      baseSrc = dataBust ? `${baseSrc}?v=51&t=${dataBust}` : `${baseSrc}?v=51`;
     }
+
+    const mappedFb = origNorm && imgFallbackMap[origNorm] ? imgFallbackMap[origNorm] : '';
+    const startSrc = mappedFb || baseSrc;
+    let currentAttemptUrl = startSrc;
+
     const img = Object.assign(document.createElement('img'), {
-      src,
+      src: startSrc,
       alt: alt || '日麥共同娛樂',
       loading: eager ? 'eager' : 'lazy',
       decoding: 'async',
       referrerPolicy: 'no-referrer'
     });
     if (highPriority) img.fetchPriority = 'high';
-    if (src.includes('日麥商標.png')) img.classList.add('is-fallback-logo');
+    if (startSrc.includes('日麥商標.png')) img.classList.add('is-fallback-logo');
 
-    const fallbacks = [];
-    if (isBrokenSitesvUrl(src)) {
-      fallbacks.push(src.replace(/=w1200$/, '=w1280'));
-      fallbacks.push(src.replace(/=w1200$/, '=w16383'));
+    const candidates = [];
+    if (mappedFb && baseSrc && mappedFb !== baseSrc) {
+      candidates.push(baseSrc);
     }
-    if (src.startsWith('http')) {
-      fallbacks.push(`https://wsrv.nl/?url=${encodeURIComponent(src)}&w=1200&output=jpg`);
+    for (const fb of getImgFallbacks(baseSrc)) {
+      if (fb !== startSrc && !candidates.includes(fb)) candidates.push(fb);
     }
 
     let retryIdx = 0;
+    img.onload = () => {
+      if (img.naturalWidth > 0 && origNorm && currentAttemptUrl !== origNorm && currentAttemptUrl.startsWith('http')) {
+        saveFallbackMapEntry(origNorm, currentAttemptUrl);
+      }
+    };
     img.onerror = () => {
-      if (retryIdx < fallbacks.length) {
-        img.src = fallbacks[retryIdx++];
+      const failedUrl = currentAttemptUrl;
+      if (navigator.onLine && failedUrl.startsWith('http')) {
+        postSwMessage({ type: 'DELETE_CACHED_IMAGE', url: failedUrl });
+      }
+      if (navigator.onLine && mappedFb && failedUrl === mappedFb && origNorm) {
+        removeFallbackMapEntry(origNorm);
+      }
+      if (retryIdx < candidates.length) {
+        currentAttemptUrl = candidates[retryIdx++];
+        img.src = currentAttemptUrl;
         return;
       }
       img.onerror = null;
@@ -208,6 +287,128 @@ const bootApp = () => {
       }
     };
     return img;
+  };
+
+  // ==================== 啟動背景圖片預載與離線快取引擎 ====================
+  const preloadConfirmedSet = new Set();
+  const preloadQueuedSet = new Set();
+  const preloadQueue = [];
+  let preloadWorkerActive = false;
+  let didRecacheAfterSwControl = false;
+
+  const waitForSwReadyShort = () => {
+    if (!('serviceWorker' in navigator)) return Promise.resolve();
+    if (navigator.serviceWorker.controller) return Promise.resolve();
+    return Promise.race([
+      navigator.serviceWorker.ready.catch(() => {}),
+      new Promise((resolve) => setTimeout(resolve, 1200))
+    ]);
+  };
+
+  const tryLoadImageCandidate = (url, timeoutMs = 12000) =>
+    new Promise((resolve) => {
+      const img = new Image();
+      img.decoding = 'async';
+      img.referrerPolicy = 'no-referrer';
+      let settled = false;
+      const finish = (ok) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        img.onload = null;
+        img.onerror = null;
+        resolve(ok);
+      };
+      const timer = setTimeout(() => finish(false), timeoutMs);
+      img.onload = () => finish(img.naturalWidth > 0);
+      img.onerror = () => finish(false);
+      img.src = url;
+    });
+
+  const preloadSingleImage = async (origNorm) => {
+    let baseSrc = origNorm;
+    if (baseSrc.startsWith('./data/')) {
+      baseSrc = dataBust ? `${baseSrc}?v=51&t=${dataBust}` : `${baseSrc}?v=51`;
+    }
+
+    const mappedFb = imgFallbackMap[origNorm] || '';
+    const candidates = [];
+    if (mappedFb) candidates.push(mappedFb);
+    if (!candidates.includes(baseSrc)) candidates.push(baseSrc);
+    for (const fb of getImgFallbacks(baseSrc)) {
+      if (!candidates.includes(fb)) candidates.push(fb);
+    }
+
+    for (const candidate of candidates) {
+      const ok = await tryLoadImageCandidate(candidate);
+      if (ok) {
+        if (candidate !== origNorm && candidate.startsWith('http')) {
+          saveFallbackMapEntry(origNorm, candidate);
+        }
+        return true;
+      }
+      if (navigator.onLine && candidate.startsWith('http')) {
+        postSwMessage({ type: 'DELETE_CACHED_IMAGE', url: candidate });
+      }
+      if (navigator.onLine && mappedFb && candidate === mappedFb) {
+        removeFallbackMapEntry(origNorm);
+      }
+    }
+    return false;
+  };
+
+  const runPreloadWorkers = () => {
+    if (preloadWorkerActive) return;
+    preloadWorkerActive = true;
+    const concurrency = 3;
+
+    const worker = async () => {
+      while (preloadQueue.length > 0) {
+        const target = preloadQueue.shift();
+        preloadQueuedSet.delete(target);
+        const ok = await preloadSingleImage(target);
+        if (ok) preloadConfirmedSet.add(target);
+      }
+    };
+
+    Promise.all(Array.from({ length: concurrency }, worker)).finally(() => {
+      preloadWorkerActive = false;
+      if (preloadQueue.length > 0) runPreloadWorkers();
+    });
+  };
+
+  const collectAllImageUrls = () => {
+    const out = [];
+    const seen = new Set();
+    const push = (raw) => {
+      const norm = normImg(raw);
+      if (!norm || norm.startsWith('data:') || norm.includes('日麥商標.png') || seen.has(norm)) return;
+      seen.add(norm);
+      out.push(norm);
+    };
+
+    (slides || []).forEach((s) => push(s?.image));
+    ['anime', 'jpop', 'about'].forEach((k) => {
+      (newsCache.get(k) || []).forEach((it) => push(it?.image));
+    });
+    (kingItems || []).forEach((it) => push(it?.image));
+    return out;
+  };
+
+  const enqueueImagePreload = (rawUrls = [], forceRetry = false) => {
+    let added = 0;
+    for (const raw of rawUrls) {
+      const norm = normImg(raw);
+      if (!norm || norm.startsWith('data:') || norm.includes('日麥商標.png')) continue;
+      if (!forceRetry && (preloadConfirmedSet.has(norm) || preloadQueuedSet.has(norm))) continue;
+      if (preloadQueuedSet.has(norm)) continue;
+      preloadQueuedSet.add(norm);
+      preloadQueue.push(norm);
+      added++;
+    }
+    if (added > 0 && !preloadWorkerActive) {
+      waitForSwReadyShort().then(runPreloadWorkers);
+    }
   };
 
   // ==================== 原網站（Google Sites）按需抓取與圖片配對引擎 ====================
@@ -475,7 +676,6 @@ const bootApp = () => {
     }
   };
 
-  // 從 Google Sites 原始 HTML 依序擷取所有內容圖片與標題對應表
   const extractImagesFromGoogleSitesHtml = (html) => {
     const orderedImages = [];
     const titleToImage = new Map();
@@ -541,7 +741,6 @@ const bootApp = () => {
       node = walker.nextNode();
     }
 
-    // 若 DOM 屬性為動態字串，直接從 HTML 原始文字掃描 /sitesv/ 簽章圖片網址作為最終後備
     if (orderedImages.length === 0) {
       const rawMatches = html.match(/https:\/\/lh3\.googleusercontent\.com\/sitesv\/[A-Za-z0-9_=-]+/g) || [];
       for (const m of rawMatches) {
@@ -811,7 +1010,7 @@ const bootApp = () => {
       const slide = document.createElement('div');
       slide.className = 'carousel-slide';
       const isFirst = i === 0;
-      const img = makeImg(s.image, s.title, isFirst, isFirst);
+      const img = makeImg(s.image, s.title, true, isFirst);
       slide.appendChild(img);
       track.appendChild(slide);
 
@@ -1135,7 +1334,7 @@ const bootApp = () => {
     }
 
     if (!items.length) {
-      const msg = lastPullError || '尚未建立此分類文章，可點擊右上角「↻」同步或前往官方原網頁查看。';
+      const msg = lastPullError || (navigator.onLine ? '尚未建立此分類文章，可點擊右上角「↻」同步或前往官方原網頁查看。' : '目前為離線狀態，連線後會自動載入此分類文章。');
       pane.innerHTML = `<div class="empty-state-card"><p>${escHtml(msg)}</p><a class="fallback-cta-btn pill-btn" href="${fallbackUrl}" target="_blank" rel="noopener noreferrer">前往原網頁 ↗</a></div>`;
       return;
     }
@@ -1172,7 +1371,7 @@ const bootApp = () => {
         if (isValidContentImage(it.image)) {
           const thumb = document.createElement('div');
           thumb.className = 'news-media-thumb';
-          thumb.appendChild(makeImg(it.image, it.title));
+          thumb.appendChild(makeImg(it.image, it.title, true));
           card.appendChild(thumb);
         }
 
@@ -1225,7 +1424,7 @@ const bootApp = () => {
       if (isValidContentImage(it.image)) {
         const thumb = document.createElement('div');
         thumb.className = 'king-award-thumb';
-        thumb.appendChild(makeImg(it.image, it.title));
+        thumb.appendChild(makeImg(it.image, it.title, true));
         card.appendChild(thumb);
       }
 
@@ -1240,15 +1439,17 @@ const bootApp = () => {
   };
 
   const backfillMissingImagesFromOriginal = async (targetCats) => {
+    if (!navigator.onLine) return;
     const pendingCats = targetCats.filter((c) => !repairedCatsSet.has(c));
     if (!pendingCats.length) return;
     pendingCats.forEach((c) => repairedCatsSet.add(c));
 
     try {
       const pulled = await pullOriginalSiteContent(pendingCats);
-      let updatedAny = false;
+      let anyUpdated = false;
       for (const cat of pendingCats) {
-        const currentList = newsCache.get(cat) || [];
+        const isKing = cat === 'king';
+        const currentList = isKing ? kingItems : (newsCache.get(cat) || []);
         const pulledList = pulled[cat] || [];
         if (!currentList.length || !pulledList.length) continue;
 
@@ -1262,6 +1463,7 @@ const bootApp = () => {
         });
 
         let cursor = 0;
+        let catUpdated = false;
         const patched = currentList.map((item) => {
           const needsRepair = !isValidContentImage(item.image) || isBrokenSitesvUrl(item.image);
           if (!needsRepair) return item;
@@ -1271,25 +1473,34 @@ const bootApp = () => {
             found = orderedPulledImgs[cursor++];
           }
           if (found) {
-            updatedAny = true;
+            catUpdated = true;
+            anyUpdated = true;
             return { ...item, image: found };
           }
           return item;
         });
 
-        if (updatedAny) newsCache.set(cat, patched);
+        if (catUpdated) {
+          if (isKing) kingItems = patched;
+          else newsCache.set(cat, patched);
+        }
       }
 
-      if (updatedAny) {
-        if (siteJson?.news) {
-          ['anime', 'jpop', 'about'].forEach((k) => {
-            if (newsCache.get(k)?.length) siteJson.news[k] = newsCache.get(k);
-          });
+      if (anyUpdated) {
+        if (siteJson) {
+          siteJson.news = {
+            anime: newsCache.get('anime') || siteJson.news?.anime || [],
+            jpop: newsCache.get('jpop') || siteJson.news?.jpop || [],
+            about: newsCache.get('about') || siteJson.news?.about || []
+          };
+          siteJson.king = kingItems.length ? kingItems : (siteJson.king || []);
           try {
             localStorage.setItem(CACHE_DATA_KEY, JSON.stringify({ ...siteJson, _cachedAt: Date.now() }));
           } catch (_) {}
         }
         renderNews(activeNews);
+        renderKing();
+        enqueueImagePreload(collectAllImageUrls());
       }
     } catch (_) {}
   };
@@ -1331,19 +1542,27 @@ const bootApp = () => {
     });
     renderNews(activeNews);
 
-    if (catsNeedingRepair.length > 0) {
-      backfillMissingImagesFromOriginal(catsNeedingRepair);
-    }
-
     const incomingKing = Array.isArray(data.king) ? data.king : [];
     if (incomingKing.length > 0 || allowEmptyOverwrite || !kingItems.length) {
       kingItems = incomingKing;
     }
+    const kingAllMissing = kingItems.length > 0 && kingItems.every((it) => !isValidContentImage(it.image));
+    const kingHasBroken = kingItems.some((it) => isBrokenSitesvUrl(it.image));
+    if ((kingAllMissing || kingHasBroken) && !repairedCatsSet.has('king')) {
+      catsNeedingRepair.push('king');
+    }
     renderKing();
+
+    // 立即把目前所有輪播、新聞、人氣王圖片排入離線快取預載佇列
+    enqueueImagePreload(collectAllImageUrls());
+
+    if (catsNeedingRepair.length > 0 && navigator.onLine) {
+      backfillMissingImagesFromOriginal(catsNeedingRepair);
+    }
   };
 
-  const autoSyncFromOriginalSite = async (force = false, priorityOrder = ['anime', 'king', 'jpop', 'about']) => {
-    if (isPullingSite) return;
+  const autoSyncFromOriginalSite = async (force = false, priorityOrder = ['anime', 'jpop', 'about', 'king']) => {
+    if (isPullingSite || (!navigator.onLine && !force)) return;
     const hasContent =
       (newsCache.get('anime')?.length || 0) > 0 &&
       (newsCache.get('jpop')?.length || 0) > 0 &&
@@ -1380,7 +1599,7 @@ const bootApp = () => {
       if (force) {
         showToast(
           pulled.fetchedCount > 0
-            ? `✨ 已同步 ${pulled.fetchedCount} 筆文章（含 ${pulled.imagesFoundCount} 張圖片）`
+            ? `✨ 已同步 ${pulled.fetchedCount} 筆文章（含 ${pulled.imagesFoundCount} 張圖片，正存入離線快取）`
             : '⚠️ 代理忙碌中，顯示目前快取內容'
         );
       }
@@ -1428,13 +1647,25 @@ const bootApp = () => {
   if (tpSel) tpSel.onchange = renderKing;
   if ($('kingRefreshBtn')) $('kingRefreshBtn').onclick = () => loadKing(true);
 
-  // 立即從本機快取還原首屏資料（0ms）
-  try {
-    const cached = JSON.parse(localStorage.getItem(CACHE_DATA_KEY) || 'null');
-    if (cached) applySiteContent(cached, false);
-    else renderCarousel(cfg.defaultSlides);
-  } catch (_) {
+  // 立即從本機快取還原首屏資料（相容舊版快取鍵，升級不閃白屏）
+  const readInitialCachedData = () => {
+    const keys = [CACHE_DATA_KEY, 'jpmine_firebase_cache_v50', 'jpmine_firebase_cache_v49'];
+    for (const k of keys) {
+      try {
+        const raw = localStorage.getItem(k);
+        if (!raw) continue;
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') return parsed;
+      } catch (_) {}
+    }
+    return null;
+  };
+
+  const initialCached = readInitialCachedData();
+  if (initialCached) applySiteContent(initialCached, false);
+  else {
     renderCarousel(cfg.defaultSlides);
+    enqueueImagePreload(collectAllImageUrls());
   }
 
   // ==================== 5. 管理員介面與日曆後台編輯 ====================
@@ -1577,7 +1808,7 @@ const bootApp = () => {
       const card = document.createElement('div');
       card.className = 'admin-item-card';
       const previewSrc = s.image.startsWith('./data/')
-        ? (dataBust ? `${s.image}?v=50&t=${dataBust}` : `${s.image}?v=50`)
+        ? (dataBust ? `${s.image}?v=51&t=${dataBust}` : `${s.image}?v=51`)
         : s.image;
 
       card.innerHTML = `
@@ -2344,6 +2575,7 @@ const bootApp = () => {
 
       if (!hasValidFirebase) {
         fbCtx.error = '尚未填入 Firebase 設定，請先更新 js/config.js 的 firebaseConfig 與 adminEmail。';
+        resolveFirstSnapshot();
         return;
       }
 
@@ -2364,10 +2596,15 @@ const bootApp = () => {
           dbMod.doc(db, 'siteContent', 'main'),
           (snap) => {
             if (snap.exists()) applySiteContent(snap.data(), false);
+            resolveFirstSnapshot();
+          },
+          () => {
+            resolveFirstSnapshot();
           }
         );
       } catch (err) {
         fbCtx.error = `Firebase 連線失敗（請檢查網路連線）：${err.message}`;
+        resolveFirstSnapshot();
       }
     })();
     return firestoreInitPromise;
@@ -2406,14 +2643,49 @@ const bootApp = () => {
     return authInitPromise;
   };
 
+  // ==================== 7. 啟動時自動預載全站資料與離線圖片 ====================
+  const startupPreloadAll = async () => {
+    if (!navigator.onLine) return;
+
+    await Promise.race([
+      firstSnapshotPromise,
+      new Promise((resolve) => setTimeout(resolve, 2800))
+    ]);
+
+    const emptyCats = [];
+    if (!(newsCache.get('anime')?.length)) emptyCats.push('anime');
+    if (!(newsCache.get('jpop')?.length)) emptyCats.push('jpop');
+    if (!(newsCache.get('about')?.length)) emptyCats.push('about');
+    if (!kingItems.length) emptyCats.push('king');
+
+    if (emptyCats.length > 0 && navigator.onLine) {
+      await autoSyncFromOriginalSite(false, emptyCats);
+    }
+
+    enqueueImagePreload(collectAllImageUrls());
+  };
+
+  if (window.location.protocol.startsWith('http') && 'serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js?v=51').then((reg) => {
+      reg.update().catch(() => {});
+    }).catch(() => {});
+
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (didRecacheAfterSwControl) return;
+      didRecacheAfterSwControl = true;
+      enqueueImagePreload(collectAllImageUrls(), true);
+    });
+  }
+
+  navigator.storage?.persist?.().catch(() => {});
   ensureFirestoreReady();
   try {
     if (localStorage.getItem(ADMIN_HINT_KEY) === '1') ensureAuthReady();
   } catch (_) {}
 
-  if (window.location.protocol.startsWith('http')) {
-    navigator.serviceWorker?.register('./sw.js?v=50').then((reg) => reg.update()).catch(() => {});
-  }
+  setTimeout(() => {
+    startupPreloadAll();
+  }, 250);
 };
 
 if (document.readyState === 'loading') {
