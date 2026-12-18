@@ -52,8 +52,8 @@ const bootApp = () => {
 
   const cfg = window.JPMINE_CONFIG ? { ...fallbackCfg, ...window.JPMINE_CONFIG } : fallbackCfg;
   const $ = (id) => document.getElementById(id);
-  const APP_VER = 'v52';
-  const CACHE_DATA_KEY = 'jpmine_firebase_cache_v52';
+  const APP_VER = 'v53';
+  const CACHE_DATA_KEY = 'jpmine_firebase_cache_v53';
   const FALLBACK_IMG_MAP_KEY = 'jpmine_img_fallback_map_v1';
   const IMAGE_CACHE_NAME = 'jpmine-images-v1';
   const ADMIN_HINT_KEY = 'jpmine_was_admin';
@@ -81,6 +81,9 @@ const bootApp = () => {
   const repairAttemptsMap = new Map();
   const lastDiagnosticsByCat = new Map();
   let lastDiagTime = '';
+  const loadedImgUrls = new Set();
+  const failedImgUrls = new Set();
+  let lastImgLoadTest = '尚未測試';
 
   let fbCtx = { ready: false, authReady: false, app: null, auth: null, db: null, fns: null, error: '' };
   let firestoreInitPromise = null;
@@ -268,20 +271,19 @@ const bootApp = () => {
     const origNorm = normImg(raw);
     let baseSrc = origNorm || cfg.fallbackLogo;
     if (baseSrc.startsWith('./data/')) {
-      baseSrc = dataBust ? `${baseSrc}?v=52&t=${dataBust}` : `${baseSrc}?v=52`;
+      baseSrc = dataBust ? `${baseSrc}?v=53&t=${dataBust}` : `${baseSrc}?v=53`;
     }
 
     const mappedFb = origNorm && imgFallbackMap[origNorm] ? imgFallbackMap[origNorm] : '';
     const startSrc = mappedFb || baseSrc;
     let currentAttemptUrl = startSrc;
+    const trackUrl = origNorm && !origNorm.includes('日麥商標.png') ? origNorm : '';
 
-    const img = Object.assign(document.createElement('img'), {
-      src: startSrc,
-      alt: alt || '日麥共同娛樂',
-      loading: eager ? 'eager' : 'lazy',
-      decoding: 'async',
-      referrerPolicy: 'no-referrer'
-    });
+    const img = document.createElement('img');
+    img.alt = alt || '日麥共同娛樂';
+    img.loading = eager ? 'eager' : 'lazy';
+    img.decoding = 'async';
+    img.referrerPolicy = 'no-referrer';
     if (highPriority) img.fetchPriority = 'high';
     if (startSrc.includes('日麥商標.png')) img.classList.add('is-fallback-logo');
 
@@ -295,8 +297,14 @@ const bootApp = () => {
 
     let retryIdx = 0;
     img.onload = () => {
-      if (img.naturalWidth > 0 && origNorm && currentAttemptUrl !== origNorm && currentAttemptUrl.startsWith('http')) {
-        saveFallbackMapEntry(origNorm, currentAttemptUrl);
+      if (img.naturalWidth > 0) {
+        if (trackUrl) {
+          loadedImgUrls.add(trackUrl);
+          failedImgUrls.delete(trackUrl);
+        }
+        if (origNorm && currentAttemptUrl !== origNorm && currentAttemptUrl.startsWith('http')) {
+          saveFallbackMapEntry(origNorm, currentAttemptUrl);
+        }
       }
     };
     img.onerror = () => {
@@ -312,6 +320,7 @@ const bootApp = () => {
         img.src = currentAttemptUrl;
         return;
       }
+      if (trackUrl) failedImgUrls.add(trackUrl);
       img.onerror = null;
       const box = img.closest('.news-media-thumb, .king-award-thumb');
       if (box) box.remove();
@@ -320,6 +329,8 @@ const bootApp = () => {
         img.classList.add('is-fallback-logo');
       }
     };
+
+    img.src = startSrc;
     return img;
   };
 
@@ -362,7 +373,7 @@ const bootApp = () => {
   const preloadSingleImage = async (origNorm) => {
     let baseSrc = origNorm;
     if (baseSrc.startsWith('./data/')) {
-      baseSrc = dataBust ? `${baseSrc}?v=52&t=${dataBust}` : `${baseSrc}?v=52`;
+      baseSrc = dataBust ? `${baseSrc}?v=53&t=${dataBust}` : `${baseSrc}?v=53`;
     }
 
     const mappedFb = imgFallbackMap[origNorm] || '';
@@ -487,15 +498,17 @@ const bootApp = () => {
     }
   };
 
-  const parseJinaMarkdown = (mdText, mode, fallbackUrl) => {
+  const parseJinaMarkdown = (mdText, mode, fallbackUrl, metaOut = null) => {
     if (!mdText) return [];
     const marker = 'Markdown Content:';
     const idx = mdText.indexOf(marker);
     const body = idx >= 0 ? mdText.slice(idx + marker.length) : mdText;
 
+    // 將同一行內的多張圖／包覆連結圖與標題拆開（不使用 lookbehind 以相容舊版 iOS Safari）
     const expandedLines = [];
     for (const raw of body.split(/\r?\n/)) {
       const splitLine = raw
+        .replace(/(\[!\[[^\]]*\]\([^)]+\)\]\([^)]+\))|(!\[[^\]]*\]\([^)]+\))/g, '\n$&\n')
         .replace(/(!\[[^\]]*\]\([^)]+\))\s*(#{1,4}\s+.+)/g, '$1\n$2')
         .replace(/(!\[[^\]]*\]\([^)]+\))\s*(\*\*[^*]+\*\*)/g, '$1\n$2');
       expandedLines.push(...splitLine.split(/\r?\n/));
@@ -519,8 +532,11 @@ const bootApp = () => {
       if (mode === 'king') {
         if (!text && !image) return;
         const finalTitle = title || `${currentEdition} ${currentKingType} 得獎名單`;
-        const key = `${currentEdition}|${currentKingType}|${finalTitle}|${text.slice(0, 40)}`;
-        if (seen.has(key)) return;
+        const key = `${currentEdition}|${currentKingType}|${finalTitle}|${text.slice(0, 40)}|${image.slice(-30)}`;
+        if (seen.has(key)) {
+          if (metaOut && image) metaOut.filteredOut.push(`去重丟棄:${finalTitle.slice(0, 12)}`);
+          return;
+        }
         seen.add(key);
         results.push({ edition: currentEdition, kingType: currentKingType, title: finalTitle, text, image, link });
         return;
@@ -531,7 +547,10 @@ const bootApp = () => {
       if (!title && text.length < 4 && !image) return;
 
       const key = `${currentMonth}|${title}|${text.slice(0, 40)}|${image.slice(-30)}`;
-      if (seen.has(key)) return;
+      if (seen.has(key)) {
+        if (metaOut && image) metaOut.filteredOut.push(`去重丟棄:${title.slice(0, 12)}`);
+        return;
+      }
       seen.add(key);
 
       results.push({
@@ -550,7 +569,7 @@ const bootApp = () => {
 
     for (let i = 0; i < expandedLines.length; i++) {
       let line = expandedLines[i].trim();
-      if (!line || /^[=-]{3,}$/.test(line)) continue;
+      if (!line || /^[|=\-:\s]+$/.test(line)) continue;
       if (/社群媒體帳號連結|歡迎追蹤|instagram\.com\/jpandmine|threads\.com\/@jpandmine/i.test(line)) continue;
 
       const nextLine = (expandedLines[i + 1] || '').trim();
@@ -595,15 +614,23 @@ const bootApp = () => {
 
       const imgMatch = line.match(/!\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/);
       if (imgMatch) {
-        const imgUrl = normImg(imgMatch[1], 1200);
-        if (isValidContentImage(imgUrl) && !isTinyOrAvatarImg(imgUrl)) {
-          if (draft && draft.image) flushDraft();
-          const d = ensureDraft();
-          d.image = imgUrl;
-          const wrapLink = line.match(/\[!\[[^\]]*\]\([^)]+\)\]\((https?:\/\/[^)\s]+)\)/);
-          if (wrapLink && !wrapLink[1].includes('sites.google.com/view/jpandmine')) {
-            d.link = cleanUrl(wrapLink[1]);
-          }
+        const rawImgUrl = imgMatch[1];
+        const imgUrl = normImg(rawImgUrl, 1200);
+        if (metaOut) metaOut.rawImgs.push(rawImgUrl);
+        if (!isValidContentImage(imgUrl)) {
+          if (metaOut) metaOut.filteredOut.push(`無效/商標:${rawImgUrl.slice(-26)}`);
+          continue;
+        }
+        if (isTinyOrAvatarImg(imgUrl)) {
+          if (metaOut) metaOut.filteredOut.push(`過小/頭像:${rawImgUrl.slice(-26)}`);
+          continue;
+        }
+        if (draft && draft.image) flushDraft();
+        const d = ensureDraft();
+        d.image = imgUrl;
+        const wrapLink = line.match(/\[!\[[^\]]*\]\([^)]+\)\]\((https?:\/\/[^)\s]+)\)/);
+        if (wrapLink && !wrapLink[1].includes('sites.google.com/view/jpandmine')) {
+          d.link = cleanUrl(wrapLink[1]);
         }
         continue;
       }
@@ -693,7 +720,7 @@ const bootApp = () => {
     const errs = [];
     for (const p of proxies) {
       try {
-        const res = await fetchWithTimeout(p.url, { cache: 'no-store' }, 10000);
+        const res = await fetchWithTimeout(p.url, { cache: 'no-store' }, 4500);
         if (!res.ok) {
           errs.push(`${p.name}:HTTP ${res.status}`);
           continue;
@@ -951,25 +978,28 @@ const bootApp = () => {
       const url = isKing ? cfg.pages.king.url : cfg.pages.news[cat]?.url;
       if (!url) continue;
 
-      const [jinaRes, htmlRes] = await Promise.all([
-        fetchViaJinaReader(url),
-        fetchHtmlViaProxy(url)
-      ]);
+      const jinaRes = await fetchViaJinaReader(url);
       const md = jinaRes.text || '';
-      const html = htmlRes.html || '';
       const jinaImgHits = md ? (md.match(/!\[[^\]]*\]\([^)]+\)/g) || []).length : 0;
-      const extractedHtml = html ? extractImagesFromGoogleSitesHtml(html) : null;
-      const htmlImgHits = extractedHtml ? extractedHtml.orderedImages.length : 0;
 
-      let parsed = parseJinaMarkdown(md, cat, url);
+      const parseMeta = { rawImgs: [], filteredOut: [] };
+      let parsed = parseJinaMarkdown(md, cat, url, parseMeta);
       let parseSource = parsed.length ? 'jina' : 'none';
+      let htmlRes = { html: '', source: '略過(Jina已有圖)', error: '' };
+      let extractedHtml = null;
+      let htmlImgHits = 0;
 
-      if (!parsed.length && html) {
-        parsed = parseGoogleSitesHtml(html, cat, url);
-        if (parsed.length) parseSource = 'html';
-      } else if (parsed.length && html) {
-        const needsImgMerge = parsed.some((it) => !isValidContentImage(it.image) || isBrokenSitesvUrl(it.image));
-        if (needsImgMerge) {
+      const jinaImgCount = parsed.filter((it) => isValidContentImage(it.image)).length;
+      if (!parsed.length || jinaImgCount === 0) {
+        htmlRes = await fetchHtmlViaProxy(url);
+        const html = htmlRes.html || '';
+        extractedHtml = html ? extractImagesFromGoogleSitesHtml(html) : null;
+        htmlImgHits = extractedHtml ? extractedHtml.orderedImages.length : 0;
+
+        if (!parsed.length && html) {
+          parsed = parseGoogleSitesHtml(html, cat, url);
+          if (parsed.length) parseSource = 'html';
+        } else if (parsed.length && html) {
           parsed = mergeHtmlImagesIntoParsed(parsed, html, extractedHtml);
           parseSource = 'jina+html';
         }
@@ -988,15 +1018,29 @@ const bootApp = () => {
         parsed.find((it) => isValidContentImage(it.image))?.image ||
         extractedHtml?.orderedImages?.[0] ||
         '';
+      const samplePreview = sampleImg
+        ? sampleImg.length > 92
+          ? `${sampleImg.slice(0, 52)}...${sampleImg.slice(-34)}`
+          : sampleImg
+        : '(無)';
+      const missingTitles = parsed
+        .filter((it) => !isValidContentImage(it.image))
+        .slice(0, 3)
+        .map((it) => (it.title || '無標題').slice(0, 18));
 
       const diag = {
         cat,
         jinaStatus: jinaRes.source ? `OK(${md.length}字/圖${jinaImgHits})` : `失敗(${jinaRes.error})`,
-        htmlStatus: htmlRes.source ? `${htmlRes.source}(${html.length}字/圖${htmlImgHits})` : `失敗(${htmlRes.error})`,
+        htmlStatus: htmlRes.source
+          ? (htmlRes.html ? `${htmlRes.source}(${htmlRes.html.length}字/圖${htmlImgHits})` : htmlRes.source)
+          : `失敗(${htmlRes.error})`,
         parseSource,
         articles: parsed.length,
         images: imgCnt,
-        sampleImg: sampleImg ? sampleImg.slice(0, 96) : '(無)'
+        droppedInfo: parseMeta.filteredOut.length ? parseMeta.filteredOut.join(', ') : '',
+        missingTitles: missingTitles.length ? missingTitles.join('、') : '',
+        sampleImg: samplePreview,
+        sampleFull: sampleImg
       };
       lastDiagnosticsByCat.set(cat, diag);
       out.diagnostics.push(diag);
@@ -1062,6 +1106,8 @@ const bootApp = () => {
       `網路：${navigator.onLine ? '連線中' : '離線'}`,
       `離線快取 SW：${swStatus}`,
       `已快取離線圖片：${imgCacheCount >= 0 ? `${imgCacheCount} 張` : '無法讀取'}`,
+      `畫面實測：成功 ${loadedImgUrls.size} 張 / 失敗 ${failedImgUrls.size} 張`,
+      `圖床測試：${lastImgLoadTest}`,
       '',
       '【目前畫面資料統計】',
       ...['anime', 'jpop', 'about', 'king'].map((k) => {
@@ -1081,10 +1127,58 @@ const bootApp = () => {
         lines.push(`- ${k} [${d.parseSource}] 篇=${d.articles} 圖=${d.images}`);
         lines.push(`  Jina: ${d.jinaStatus}`);
         lines.push(`  HTML: ${d.htmlStatus}`);
+        if (d.droppedInfo) lines.push(`  過濾/丟棄: ${d.droppedInfo}`);
+        if (d.missingTitles) lines.push(`  缺圖例: ${d.missingTitles}`);
         lines.push(`  圖例: ${d.sampleImg}`);
       }
     }
     return lines.join('\n');
+  };
+
+  const runFullDiagCheck = async (preEl) => {
+    try {
+      const pulled = await pullOriginalSiteContent(['anime', 'jpop', 'about', 'king']);
+      if (pulled.fetchedCount > 0) {
+        const merged = {
+          updatedAt: new Date().toISOString(),
+          links: {
+            form: cfg.links.supplementForm,
+            officialSite: cfg.links.officialSite,
+            instagram: cfg.links.instagram,
+            threads: cfg.links.threads,
+            ...(siteJson?.links || {})
+          },
+          slides: siteJson?.slides?.length ? siteJson.slides : cfg.defaultSlides,
+          calendarEvents: siteJson?.calendarEvents || calendarEventsData,
+          news: {
+            anime: pulled.anime.length ? pulled.anime : (newsCache.get('anime') || []),
+            jpop: pulled.jpop.length ? pulled.jpop : (newsCache.get('jpop') || []),
+            about: pulled.about.length ? pulled.about : (newsCache.get('about') || [])
+          },
+          king: pulled.king.length ? pulled.king : kingItems
+        };
+        applySiteContent(merged, false);
+      }
+
+      const testUrl =
+        lastDiagnosticsByCat.get('anime')?.sampleFull ||
+        [...lastDiagnosticsByCat.values()].find((d) => d.sampleFull)?.sampleFull ||
+        (newsCache.get('anime') || []).find((it) => isValidContentImage(it.image))?.image ||
+        '';
+      if (testUrl && testUrl.startsWith('http')) {
+        const directOk = await tryLoadImageCandidate(testUrl, 8000);
+        const wsrvUrl = `https://wsrv.nl/?url=${encodeURIComponent(testUrl)}&w=1200&output=jpg`;
+        const wsrvOk = await tryLoadImageCandidate(wsrvUrl, 8000);
+        lastImgLoadTest = `直連=${directOk ? '成功' : '失敗'} | wsrv=${wsrvOk ? '成功' : '失敗'} | 尾端=${testUrl.slice(-36)}`;
+      } else {
+        lastImgLoadTest = '找不到可測試的 http 圖片網址';
+      }
+    } catch (err) {
+      if (preEl) preEl.textContent = `執行發生錯誤：${err.message}`;
+      return;
+    }
+    const imgCnt = await getCachedImageCount();
+    if (preEl) preEl.textContent = buildDiagReportText(imgCnt);
   };
 
   const openMobileDiagModal = async () => {
@@ -1095,16 +1189,17 @@ const bootApp = () => {
       overlay.style.cssText =
         'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,0.62);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;';
       overlay.innerHTML = `
-        <div style="width:100%;max-width:460px;max-height:84vh;background:#fff;color:#222;border-radius:16px;padding:16px;box-shadow:0 16px 40px rgba(0,0,0,0.28);display:flex;flex-direction:column;gap:12px;box-sizing:border-box;">
+        <div style="width:100%;max-width:460px;max-height:86vh;background:#fff;color:#222;border-radius:16px;padding:16px;box-shadow:0 16px 40px rgba(0,0,0,0.28);display:flex;flex-direction:column;gap:10px;box-sizing:border-box;">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
             <strong style="font-size:15px;">手機抓圖診斷 (${APP_VER})</strong>
             <button id="jpDiagCloseBtn" type="button" style="border:none;background:#eee;color:#333;border-radius:999px;padding:6px 12px;font-size:13px;">關閉</button>
           </div>
-          <pre id="jpDiagPre" style="margin:0;padding:12px;background:#f6f7f9;border:1px solid #e3e6eb;border-radius:10px;font-size:11.5px;line-height:1.5;white-space:pre-wrap;word-break:break-all;overflow-y:auto;max-height:50vh;color:#111;font-family:ui-monospace,Menlo,Consolas,monospace;">讀取中...</pre>
+          <pre id="jpDiagPre" style="margin:0;padding:12px;background:#f6f7f9;border:1px solid #e3e6eb;border-radius:10px;font-size:11.5px;line-height:1.5;white-space:pre-wrap;word-break:break-all;overflow-y:auto;max-height:46vh;color:#111;font-family:ui-monospace,Menlo,Consolas,monospace;">讀取中...</pre>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button id="jpDiagRunBtn" type="button" style="flex:1;min-width:130px;border:none;background:#d83b84;color:#fff;border-radius:999px;padding:10px 12px;font-size:13px;font-weight:600;">重新抓圖並診斷</button>
-            <button id="jpDiagCopyBtn" type="button" style="flex:1;min-width:130px;border:1px solid #d83b84;background:#fff;color:#d83b84;border-radius:999px;padding:10px 12px;font-size:13px;font-weight:600;">複製診斷報告</button>
+            <button id="jpDiagRunBtn" type="button" style="flex:1;min-width:120px;border:none;background:#d83b84;color:#fff;border-radius:999px;padding:10px 12px;font-size:13px;font-weight:600;">重新抓圖並診斷</button>
+            <button id="jpDiagCopyBtn" type="button" style="flex:1;min-width:120px;border:1px solid #d83b84;background:#fff;color:#d83b84;border-radius:999px;padding:10px 12px;font-size:13px;font-weight:600;">複製診斷報告</button>
           </div>
+          <button id="jpDiagClearBtn" type="button" style="width:100%;border:1px solid #ccc;background:#fafafa;color:#333;border-radius:999px;padding:9px 12px;font-size:12.5px;font-weight:600;">清圖片快取並重測（排除 403 舊快取）</button>
         </div>
       `;
       document.body.appendChild(overlay);
@@ -1119,40 +1214,37 @@ const bootApp = () => {
       };
       $('jpDiagRunBtn').onclick = async () => {
         const btn = $('jpDiagRunBtn');
+        const clearBtn = $('jpDiagClearBtn');
         const pre = $('jpDiagPre');
         btn.disabled = true;
+        clearBtn.disabled = true;
         btn.textContent = '抓取檢測中...';
-        pre.textContent = '正在逐一測試 4 個分類的代理連線與圖片擷取，約需 5～15 秒...';
-        try {
-          const pulled = await pullOriginalSiteContent(['anime', 'jpop', 'about', 'king']);
-          if (pulled.fetchedCount > 0) {
-            const merged = {
-              updatedAt: new Date().toISOString(),
-              links: {
-                form: cfg.links.supplementForm,
-                officialSite: cfg.links.officialSite,
-                instagram: cfg.links.instagram,
-                threads: cfg.links.threads,
-                ...(siteJson?.links || {})
-              },
-              slides: siteJson?.slides?.length ? siteJson.slides : cfg.defaultSlides,
-              calendarEvents: siteJson?.calendarEvents || calendarEventsData,
-              news: {
-                anime: pulled.anime.length ? pulled.anime : (newsCache.get('anime') || []),
-                jpop: pulled.jpop.length ? pulled.jpop : (newsCache.get('jpop') || []),
-                about: pulled.about.length ? pulled.about : (newsCache.get('about') || [])
-              },
-              king: pulled.king.length ? pulled.king : kingItems
-            };
-            applySiteContent(merged, false);
-          }
-        } catch (err) {
-          pre.textContent = `執行發生錯誤：${err.message}`;
-        }
-        const imgCnt = await getCachedImageCount();
-        pre.textContent = buildDiagReportText(imgCnt);
+        pre.textContent = '正在測試 4 個分類與圖床載入，約需 5～15 秒...';
+        await runFullDiagCheck(pre);
         btn.disabled = false;
+        clearBtn.disabled = false;
         btn.textContent = '重新抓圖並診斷';
+      };
+      $('jpDiagClearBtn').onclick = async () => {
+        const clearBtn = $('jpDiagClearBtn');
+        const runBtn = $('jpDiagRunBtn');
+        const pre = $('jpDiagPre');
+        clearBtn.disabled = true;
+        runBtn.disabled = true;
+        clearBtn.textContent = '清快取並重測中...';
+        pre.textContent = '正在清除離線圖片快取並重新測試直連與 wsrv.nl...';
+        try {
+          if ('caches' in window) await caches.delete(IMAGE_CACHE_NAME);
+          imgFallbackMap = {};
+          persistFallbackMap();
+          loadedImgUrls.clear();
+          failedImgUrls.clear();
+          preloadConfirmedSet.clear();
+        } catch (_) {}
+        await runFullDiagCheck(pre);
+        clearBtn.disabled = false;
+        runBtn.disabled = false;
+        clearBtn.textContent = '清圖片快取並重測（排除 403 舊快取）';
       };
     }
 
@@ -1893,7 +1985,7 @@ const bootApp = () => {
 
   // 立即從本機快取還原首屏資料
   const readInitialCachedData = () => {
-    const keys = [CACHE_DATA_KEY, 'jpmine_firebase_cache_v51', 'jpmine_firebase_cache_v50', 'jpmine_firebase_cache_v49'];
+    const keys = [CACHE_DATA_KEY, 'jpmine_firebase_cache_v52', 'jpmine_firebase_cache_v51', 'jpmine_firebase_cache_v50', 'jpmine_firebase_cache_v49'];
     for (const k of keys) {
       try {
         const raw = localStorage.getItem(k);
@@ -2052,7 +2144,7 @@ const bootApp = () => {
       const card = document.createElement('div');
       card.className = 'admin-item-card';
       const previewSrc = s.image.startsWith('./data/')
-        ? (dataBust ? `${s.image}?v=52&t=${dataBust}` : `${s.image}?v=52`)
+        ? (dataBust ? `${s.image}?v=53&t=${dataBust}` : `${s.image}?v=53`)
         : s.image;
 
       card.innerHTML = `
@@ -2910,7 +3002,7 @@ const bootApp = () => {
   };
 
   if (window.location.protocol.startsWith('http') && 'serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js?v=52').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=53').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
 
